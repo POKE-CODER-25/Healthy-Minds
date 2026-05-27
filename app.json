@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "Healthy-Minds",
-    "slug": "Healthy-Minds",
+    "name": "Healthy Minds",
+    "slug": "healthy-minds",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "healthyminds",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
@@ -26,12 +26,28 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Healthy Minds to upload meal photos.",
+          "cameraPermission": "Allow Healthy Minds to capture meal photos."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Healthy Minds to open the camera for meal photos."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#ECFDF4",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
           "android": {
             "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+            "imageWidth": 96,
+            "backgroundColor": "#ECFDF4"
           }
         }
       ]

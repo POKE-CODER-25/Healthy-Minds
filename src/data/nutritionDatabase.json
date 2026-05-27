@@ -1,0 +1,122 @@
+[
+  {
+    "id": "egg",
+    "names": ["egg", "eggs", "anda", "huevo", "oeuf"],
+    "serving": "1 egg",
+    "unitGrams": 50,
+    "calories": 78,
+    "protein": 6,
+    "carbs": 0.6,
+    "fiber": 0
+  },
+  {
+    "id": "rice",
+    "names": ["rice", "chawal", "bhaat", "arroz", "riz"],
+    "serving": "1 cup cooked",
+    "unitGrams": 160,
+    "calories": 205,
+    "protein": 4.3,
+    "carbs": 45,
+    "fiber": 0.6
+  },
+  {
+    "id": "dosa",
+    "names": ["dosa", "dosai"],
+    "serving": "1 medium dosa",
+    "unitGrams": 90,
+    "calories": 165,
+    "protein": 4,
+    "carbs": 29,
+    "fiber": 1.5
+  },
+  {
+    "id": "chutney",
+    "names": ["chutney", "coconut chutney"],
+    "serving": "2 tbsp",
+    "unitGrams": 30,
+    "calories": 80,
+    "protein": 1.2,
+    "carbs": 5,
+    "fiber": 2
+  },
+  {
+    "id": "chicken-biryani",
+    "names": ["chicken biryani", "biryani chicken", "murgh biryani"],
+    "serving": "1 plate",
+    "unitGrams": 350,
+    "calories": 610,
+    "protein": 28,
+    "carbs": 78,
+    "fiber": 4
+  },
+  {
+    "id": "paneer-curry",
+    "names": ["paneer curry", "paneer sabzi", "paneer masala"],
+    "serving": "1 bowl",
+    "unitGrams": 180,
+    "calories": 360,
+    "protein": 20,
+    "carbs": 12,
+    "fiber": 3
+  },
+  {
+    "id": "roti",
+    "names": ["roti", "chapati", "phulka"],
+    "serving": "1 medium roti",
+    "unitGrams": 45,
+    "calories": 120,
+    "protein": 3.5,
+    "carbs": 18,
+    "fiber": 2.8
+  },
+  {
+    "id": "dal",
+    "names": ["dal", "daal", "lentils", "lentil curry"],
+    "serving": "1 bowl",
+    "unitGrams": 180,
+    "calories": 180,
+    "protein": 11,
+    "carbs": 28,
+    "fiber": 8
+  },
+  {
+    "id": "chicken",
+    "names": ["chicken", "grilled chicken", "pollo", "poulet"],
+    "serving": "100 g",
+    "unitGrams": 100,
+    "calories": 165,
+    "protein": 31,
+    "carbs": 0,
+    "fiber": 0
+  },
+  {
+    "id": "paneer",
+    "names": ["paneer", "cottage cheese"],
+    "serving": "100 g",
+    "unitGrams": 100,
+    "calories": 265,
+    "protein": 18,
+    "carbs": 3,
+    "fiber": 0
+  },
+  {
+    "id": "banana",
+    "names": ["banana", "kela", "plantain"],
+    "serving": "1 medium banana",
+    "unitGrams": 118,
+    "calories": 105,
+    "protein": 1.3,
+    "carbs": 27,
+    "fiber": 3
+  },
+  {
+    "id": "oats",
+    "names": ["oats", "oatmeal", "porridge"],
+    "serving": "1 bowl",
+    "unitGrams": 40,
+    "calories": 150,
+    "protein": 5,
+    "carbs": 27,
+    "fiber": 4
+  }
+]

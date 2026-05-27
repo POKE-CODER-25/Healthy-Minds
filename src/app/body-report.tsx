@@ -1,0 +1,248 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { AppShell } from '@/components/AppShell';
+import { PremiumCard, StatPill } from '@/components/PremiumUI';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { SegmentedOptions } from '@/components/SegmentedOptions';
+import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useAuthSession } from '@/hooks/useAuthSession';
+import { saveBodyReport } from '@/services/profileService';
+import { BodyReport } from '@/types/fitness';
+
+const defaultReport: BodyReport = {
+  height: '',
+  weight: '',
+  age: '',
+  gender: '',
+  foodType: 'veg',
+  budget: 'medium',
+  gymAccess: 'yes',
+  gymExperience: 'beginner',
+  trainingDaysPerWeek: '3',
+  injuryLimitations: '',
+  activityLevel: 'beginner',
+  timeAvailablePerDay: '',
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+};
+
+export default function BodyReportFormScreen() {
+  const { user, refreshProfile } = useAuthSession();
+  const [report, setReport] = useState<BodyReport>(defaultReport);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function updateReport(key: keyof BodyReport, value: string) {
+    setReport((current) => ({ ...current, [key]: value }));
+  }
+
+  async function submit() {
+    if (!user) {
+      return;
+    }
+
+    const missingTextField = ['height', 'weight', 'age', 'gender', 'timeAvailablePerDay', 'timezone'].some(
+      (key) => !report[key as keyof BodyReport],
+    );
+
+    const missingGymField = report.gymAccess === 'yes' && (!report.gymExperience || !report.trainingDaysPerWeek);
+
+    if (missingTextField || missingGymField) {
+      setError('Complete every body report field before continuing.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+
+    try {
+      await saveBodyReport(user.uid, report);
+      await refreshProfile();
+      router.replace('/dashboard');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <AppShell>
+      <ScreenHeader
+        eyebrow="Body report"
+        title="Set the baseline for your progression."
+        subtitle="This creates the profile context used by your path dashboard and future recommendations."
+      />
+      <View style={styles.progressCard}>
+        <StatPill label="onboarding" value="Step 2" />
+        <View style={styles.progressRail}>
+          <View style={styles.progressFill} />
+        </View>
+        <Text style={styles.progressText}>Complete the essentials so your dashboard feels personal from day one.</Text>
+      </View>
+
+      <LinearGradient
+        colors={['#ffffff', '#f7fbf8']}
+        end={{ x: 1, y: 1 }}
+        start={{ x: 0, y: 0 }}
+        style={styles.form}
+      >
+        <PremiumCard style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Body basics</Text>
+          <TextField label="Height" value={report.height} onChangeText={(value) => updateReport('height', value)} />
+          <TextField label="Weight" value={report.weight} onChangeText={(value) => updateReport('weight', value)} />
+          <TextField label="Age" value={report.age} onChangeText={(value) => updateReport('age', value)} />
+          <TextField label="Gender" value={report.gender} onChangeText={(value) => updateReport('gender', value)} />
+        </PremiumCard>
+        <PremiumCard style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Lifestyle rhythm</Text>
+          <SegmentedOptions
+            label="Food type"
+            value={report.foodType}
+            options={['veg', 'non-veg', 'egg', 'hostel food'] as const}
+            onChange={(value) => updateReport('foodType', value)}
+          />
+          <SegmentedOptions
+            label="Budget"
+            value={report.budget}
+            options={['low', 'medium', 'high'] as const}
+            onChange={(value) => updateReport('budget', value)}
+          />
+          <SegmentedOptions
+            label="Gym access"
+            value={report.gymAccess}
+            options={['yes', 'no'] as const}
+            onChange={(value) => updateReport('gymAccess', value)}
+          />
+          {report.gymAccess === 'yes' ? (
+            <>
+              <SegmentedOptions
+                label="Gym experience"
+                value={report.gymExperience ?? 'beginner'}
+                options={['beginner', 'intermediate', 'advanced'] as const}
+                onChange={(value) => updateReport('gymExperience', value)}
+              />
+              <TextField
+                label="Training days per week"
+                value={report.trainingDaysPerWeek ?? ''}
+                onChangeText={(value) => updateReport('trainingDaysPerWeek', value)}
+              />
+              <TextField
+                label="Injury limitations (optional)"
+                value={report.injuryLimitations ?? ''}
+                onChangeText={(value) => updateReport('injuryLimitations', value)}
+              />
+            </>
+          ) : null}
+          <SegmentedOptions
+            label="Activity level"
+            value={report.activityLevel}
+            options={['beginner', 'moderate', 'active'] as const}
+            onChange={(value) => updateReport('activityLevel', value)}
+          />
+          <TextField
+            label="Time available per day"
+            value={report.timeAvailablePerDay}
+            onChangeText={(value) => updateReport('timeAvailablePerDay', value)}
+          />
+          <TextField
+            label="Timezone"
+            value={report.timezone ?? ''}
+            onChangeText={(value) => updateReport('timezone', value)}
+          />
+        </PremiumCard>
+      </LinearGradient>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <PrimaryButton disabled={saving} label={saving ? 'Saving Report...' : 'Submit Body Report'} onPress={submit} />
+    </AppShell>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  onChangeText,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        onChangeText={onChangeText}
+        placeholder={label}
+        placeholderTextColor="#9aa69f"
+        style={styles.input}
+        value={value}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: {
+    gap: Spacing.three,
+    marginBottom: Spacing.four,
+    borderRadius: Radius.xl,
+    padding: Spacing.two,
+  },
+  progressCard: {
+    gap: Spacing.three,
+    marginBottom: Spacing.three,
+  },
+  progressRail: {
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    width: '68%',
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: Colors.light.primary,
+  },
+  progressText: {
+    color: Colors.light.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  sectionCard: {
+    gap: Spacing.three,
+  },
+  sectionTitle: {
+    color: Colors.light.text,
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  field: {
+    gap: Spacing.two,
+  },
+  label: {
+    color: Colors.light.text,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  input: {
+    minHeight: 54,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: '#e8f0eb',
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    paddingHorizontal: Spacing.three,
+    color: Colors.light.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  error: {
+    color: Colors.light.danger,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: Spacing.three,
+  },
+});

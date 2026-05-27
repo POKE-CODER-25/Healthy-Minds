@@ -1,98 +1,86 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { AnimatedEntrance } from '@/components/AnimatedEntrance';
+import { AppShell } from '@/components/AppShell';
+import { LogoMark } from '@/components/LogoMark';
+import { Colors, Spacing } from '@/constants/theme';
+import { useAuthSession } from '@/hooks/useAuthSession';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+export default function SplashScreen() {
+  const { user, profile, loading } = useAuthSession();
+
+  if (loading) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <AppShell scroll={false} style={styles.container}>
+        <AnimatedEntrance>
+          <View style={styles.logoWrap}>
+            <LogoMark size="lg" />
+          </View>
+        </AnimatedEntrance>
+        <AnimatedEntrance delay={90}>
+          <Text style={styles.title}>Healthy Minds</Text>
+          <Text style={styles.subtitle}>Preparing your transformation space.</Text>
+        </AnimatedEntrance>
+        <AnimatedEntrance delay={160}>
+          <View style={styles.progressRail}>
+            <View style={styles.progressFill} />
+          </View>
+          <ActivityIndicator color={Colors.light.primary} style={styles.loader} />
+        </AnimatedEntrance>
+      </AppShell>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+  if (!user) {
+    return <Redirect href="/welcome" />;
+  }
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+  if (!profile?.selectedPath) {
+    return <Redirect href="/path-selection" />;
+  }
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+  if (!profile.bodyReport) {
+    return <Redirect href="/body-report" />;
+  }
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
+  return <Redirect href="/dashboard" />;
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  },
+  logoWrap: {
+    alignItems: 'center',
   },
   title: {
-    textAlign: 'center',
+    color: Colors.light.text,
+    fontSize: 34,
+    fontWeight: '900',
+    marginTop: Spacing.four,
   },
-  code: {
-    textTransform: 'uppercase',
+  subtitle: {
+    color: Colors.light.muted,
+    fontSize: 15,
+    marginTop: Spacing.two,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  loader: {
+    marginTop: Spacing.four,
+  },
+  progressRail: {
+    width: 180,
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(47,158,102,0.13)',
+    marginTop: Spacing.four,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    width: '72%',
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: Colors.light.primary,
   },
 });
