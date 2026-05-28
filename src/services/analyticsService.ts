@@ -1,9 +1,8 @@
 import { getDailyMealLogs } from '@/services/dietLogService';
 import { getLevelUpEvaluations, getLevelUpState } from '@/services/levelUpService';
 import { getDailyTrackingRecords } from '@/services/trackingService';
-import { BodyReport, DailyMealLog, DailyTrackingRecord, FitnessPath, LevelUpEvaluation, NutritionTotals } from '@/types/fitness';
-import { calculateDailyDietTargets } from '@/utils/dietTargets';
-import { STEP_GOALS } from '@/utils/trackingMetrics';
+import { DailyMealLog, DailyTrackingRecord, FitnessPlan, LevelUpEvaluation, NutritionTotals } from '@/types/fitness';
+import { getLocalDateKey } from '@/utils/dateKeys';
 
 export type AnalyticsDay = NutritionTotals & {
   dateKey: string;
@@ -25,29 +24,29 @@ export type TransformationAnalytics = {
   currentStreak: number;
   cheatDaysRemaining: number;
   cheatDaysUsedThisWeek: number;
-  estimatedWeightTrendKg: number;
+  weeklyCalorieDelta: number;
+  dataCoverageDays: number;
   consistencyScore: number;
-  transformationProgressScore: number;
 };
 
 export async function buildTransformationAnalytics({
   uid,
-  selectedPath,
-  bodyReport,
+  fitnessPlan,
+  timezone,
 }: {
   uid: string;
-  selectedPath: FitnessPath;
-  bodyReport: BodyReport;
+  fitnessPlan: FitnessPlan;
+  timezone?: string;
 }): Promise<TransformationAnalytics> {
-  const dateKeys = Array.from({ length: 7 }, (_, index) => getDateKey(6 - index));
+  const dateKeys = Array.from({ length: 7 }, (_, index) => getLocalDateKey(index - 6, timezone));
   const [mealLogs, trackingRecords, evaluations, state] = await Promise.all([
     getDailyMealLogs(uid, dateKeys),
     getDailyTrackingRecords(uid, dateKeys),
     getLevelUpEvaluations(uid, dateKeys),
     getLevelUpState(uid),
   ]);
-  const targets = calculateDailyDietTargets(bodyReport, selectedPath);
-  const stepTarget = STEP_GOALS[selectedPath];
+  const targets = fitnessPlan;
+  const stepTarget = fitnessPlan.stepGoal;
   const days = dateKeys.map((dateKey) => buildAnalyticsDay({
     dateKey,
     mealLog: mealLogs.find((log) => log.dateKey === dateKey) ?? null,
@@ -59,16 +58,16 @@ export async function buildTransformationAnalytics({
   const averageCalories = round(days.reduce((sum, day) => sum + day.calories, 0) / divisor);
   const averageProtein = round(days.reduce((sum, day) => sum + day.protein, 0) / divisor);
   const averageSteps = round(days.reduce((sum, day) => sum + day.steps, 0) / divisor);
-  const calorieConsistency = getClosenessScore(averageCalories, targets.calories);
-  const proteinConsistency = Math.min(100, Math.round((averageProtein / targets.protein) * 100));
+  const calorieConsistency = getClosenessScore(averageCalories, targets.dailyCalorieTarget);
+  const proteinConsistency = Math.min(100, Math.round((averageProtein / targets.proteinTarget) * 100));
   const stepConsistency = Math.min(100, Math.round((averageSteps / stepTarget) * 100));
   const evaluatedDays = evaluations.length;
   const streakConsistency = evaluatedDays
     ? Math.round((evaluations.filter((evaluation) => evaluation.streakSafe).length / evaluatedDays) * 100)
     : 0;
   const consistencyScore = Math.round((calorieConsistency + proteinConsistency + stepConsistency + streakConsistency) / 4);
-  const transformationProgressScore = Math.round((consistencyScore * 0.55) + (proteinConsistency * 0.2) + (stepConsistency * 0.15) + (streakConsistency * 0.1));
-  const estimatedWeightTrendKg = estimateWeightTrend(days, targets.calories);
+  const dataCoverageDays = loggedDays.length;
+  const weeklyCalorieDelta = getWeeklyCalorieDelta(days, targets.dailyCalorieTarget);
 
   return {
     days,
@@ -81,8 +80,8 @@ export async function buildTransformationAnalytics({
       stepTarget,
       days,
     }),
-    calorieTarget: targets.calories,
-    proteinTarget: targets.protein,
+    calorieTarget: targets.dailyCalorieTarget,
+    proteinTarget: targets.proteinTarget,
     stepTarget,
     averageCalories,
     averageProtein,
@@ -90,9 +89,9 @@ export async function buildTransformationAnalytics({
     currentStreak: state.currentStreak,
     cheatDaysRemaining: state.cheatDaysRemaining,
     cheatDaysUsedThisWeek: evaluations.filter((evaluation) => evaluation.cheatDayConsumed).length,
-    estimatedWeightTrendKg,
+    weeklyCalorieDelta,
+    dataCoverageDays,
     consistencyScore,
-    transformationProgressScore,
   };
 }
 
@@ -144,7 +143,7 @@ function buildSummaries({
   averageProtein: number;
   averageSteps: number;
   consistencyScore: number;
-  targets: NutritionTotals;
+  targets: FitnessPlan;
   stepTarget: number;
   days: AnalyticsDay[];
 }) {
@@ -160,7 +159,7 @@ function buildSummaries({
     summaries.push('Your consistency has room to improve this week.');
   }
 
-  if (averageProtein < targets.protein * 0.9) {
+  if (averageProtein < targets.proteinTarget * 0.9) {
     summaries.push('Protein intake is below target.');
   } else {
     summaries.push('Protein intake is close to target.');
@@ -172,23 +171,23 @@ function buildSummaries({
     summaries.push('Step performance is below goal.');
   }
 
-  if (averageCalories > targets.calories * 1.12) {
+  if (averageCalories > targets.dailyCalorieTarget * 1.12) {
     summaries.push('Calories are trending above your current target.');
-  } else if (averageCalories < targets.calories * 0.88) {
+  } else if (averageCalories < targets.dailyCalorieTarget * 0.88) {
     summaries.push('Calories are trending below your current target.');
   }
 
   return summaries;
 }
 
-function averageCompletion(days: AnalyticsDay[], targets: NutritionTotals, stepTarget: number) {
+function averageCompletion(days: AnalyticsDay[], targets: FitnessPlan, stepTarget: number) {
   if (!days.length) {
     return 0;
   }
 
   const total = days.reduce((sum, day) => {
-    const calorieScore = getClosenessScore(day.calories, targets.calories);
-    const proteinScore = Math.min(100, Math.round((day.protein / targets.protein) * 100));
+    const calorieScore = getClosenessScore(day.calories, targets.dailyCalorieTarget);
+    const proteinScore = Math.min(100, Math.round((day.protein / targets.proteinTarget) * 100));
     const stepScore = Math.min(100, Math.round((day.steps / stepTarget) * 100));
     return sum + (calorieScore + proteinScore + stepScore) / 3;
   }, 0);
@@ -205,20 +204,13 @@ function getClosenessScore(actual: number, target: number) {
   return Math.max(0, Math.round((1 - gap) * 100));
 }
 
-function estimateWeightTrend(days: AnalyticsDay[], calorieTarget: number) {
-  const totalCalorieDelta = days.reduce((sum, day) => sum + (day.calories ? day.calories - calorieTarget : 0), 0);
-  return Math.round((totalCalorieDelta / 7700) * 10) / 10;
+function getWeeklyCalorieDelta(days: AnalyticsDay[], calorieTarget: number) {
+  return days.reduce((sum, day) => sum + (day.calories ? day.calories - calorieTarget : 0), 0);
 }
 
 function formatDayLabel(dateKey: string) {
   const date = new Date(`${dateKey}T00:00:00`);
   return date.toLocaleDateString('en-US', { weekday: 'short' });
-}
-
-function getDateKey(daysAgo: number) {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  return date.toISOString().slice(0, 10);
 }
 
 function round(value: number) {

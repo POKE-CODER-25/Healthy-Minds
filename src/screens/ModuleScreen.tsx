@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { AnimatedEntrance } from '@/components/AnimatedEntrance';
 import { AppShell } from '@/components/AppShell';
+import { DeveloperDebugPanel } from '@/components/DeveloperDebugPanel';
 import { InfoCard } from '@/components/InfoCard';
 import { LogoMark } from '@/components/LogoMark';
 import { SectionHeader, StatPill } from '@/components/PremiumUI';
@@ -12,14 +13,14 @@ import { MODULE_CARDS, MODULE_CONTENT } from '@/constants/modules';
 import { PATH_LABELS, PATH_THEMES } from '@/constants/fitness';
 import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useAuthSession } from '@/hooks/useAuthSession';
-import { FitnessPath, ModuleKey } from '@/types/fitness';
+import { FitnessPath, FitnessPlan, ModuleKey } from '@/types/fitness';
 
 type GuardedProfileProps = {
-  children: (path: FitnessPath) => ReactElement;
+  children: (path: FitnessPath, fitnessPlan: FitnessPlan) => ReactElement;
 };
 
 function GuardedProfile({ children }: GuardedProfileProps) {
-  const { user, profile, loading } = useAuthSession();
+  const { user, profile, fitnessPlan, loading } = useAuthSession();
 
   if (loading) {
     return (
@@ -37,17 +38,17 @@ function GuardedProfile({ children }: GuardedProfileProps) {
     return <Redirect href="/path-selection" />;
   }
 
-  if (!profile.bodyReport) {
+  if (!profile.bodyReport || !fitnessPlan) {
     return <Redirect href="/body-report" />;
   }
 
-  return children(profile.selectedPath);
+  return children(profile.selectedPath, fitnessPlan);
 }
 
 export function ModuleHomeScreen() {
   return (
     <GuardedProfile>
-      {(selectedPath) => {
+      {(selectedPath, fitnessPlan) => {
         const theme = PATH_THEMES[selectedPath];
 
         return (
@@ -77,7 +78,8 @@ export function ModuleHomeScreen() {
                 </Text>
                 <View style={styles.heroPills}>
                   <StatPill label="path" value={PATH_LABELS[selectedPath]} accent={theme.accent} />
-                  <StatPill label="modules" value="5" accent={theme.accent} />
+                  <StatPill label="calories" value={`${fitnessPlan.dailyCalorieTarget}`} accent={theme.accent} />
+                  <StatPill label="steps" value={`${fitnessPlan.stepGoal}`} accent={theme.accent} />
                 </View>
                 <View style={styles.heroProgress}>
                   <View style={[styles.heroProgressFill, { backgroundColor: theme.accent }]} />
@@ -145,6 +147,8 @@ export function ModuleHomeScreen() {
               />
             )}
             </AnimatedEntrance>
+
+            <DeveloperDebugPanel />
           </AppShell>
         );
       }}
@@ -155,7 +159,7 @@ export function ModuleHomeScreen() {
 export function FitnessModuleScreen({ moduleKey }: { moduleKey: ModuleKey }) {
   return (
     <GuardedProfile>
-      {(selectedPath) => {
+      {(selectedPath, fitnessPlan) => {
         const content = MODULE_CONTENT[moduleKey][selectedPath];
         const theme = PATH_THEMES[selectedPath];
         const activeCard = MODULE_CARDS.find((card) => card.key === moduleKey);
@@ -171,10 +175,15 @@ export function FitnessModuleScreen({ moduleKey }: { moduleKey: ModuleKey }) {
               <Text style={styles.subtitle}>{content.subtitle}</Text>
               <View style={styles.heroPills}>
                 {content.stats.map((stat) => (
-                  <StatPill key={stat.label} label={stat.label} value={stat.value} accent={theme.accent} />
+                  <StatPill key={stat.label} label={stat.label} value={getModuleStatValue(stat.label, fitnessPlan)} accent={theme.accent} />
                 ))}
               </View>
             </View>
+            <InfoCard
+              title="General fitness estimate disclaimer"
+              subtitle="These are general fitness estimates, not medical advice."
+              accent={theme.accent}
+            />
 
             <View style={styles.section}>
               <SectionHeader title={`${activeCard?.title ?? 'Module'} focus`} hint={PATH_LABELS[selectedPath]} />
@@ -191,7 +200,7 @@ export function FitnessModuleScreen({ moduleKey }: { moduleKey: ModuleKey }) {
             </View>
 
             <View style={styles.section}>
-              <SectionHeader title="Today plan" hint="Starter module" />
+              <SectionHeader title="Today plan" hint="Manual mode for now" />
               <View style={styles.planList}>
                 {content.plan.map((item, index) => (
                   <View key={item.title} style={[styles.planCard, { borderColor: theme.medium }]}>
@@ -209,6 +218,28 @@ export function FitnessModuleScreen({ moduleKey }: { moduleKey: ModuleKey }) {
       }}
     </GuardedProfile>
   );
+}
+
+function getModuleStatValue(label: string, fitnessPlan: FitnessPlan) {
+  const normalizedLabel = label.toLowerCase();
+
+  if (normalizedLabel.includes('calorie') || normalizedLabel.includes('calories')) {
+    return String(fitnessPlan.dailyCalorieTarget);
+  }
+
+  if (normalizedLabel.includes('protein')) {
+    return `${fitnessPlan.proteinTarget}g`;
+  }
+
+  if (normalizedLabel.includes('steps')) {
+    return String(fitnessPlan.stepGoal);
+  }
+
+  if (normalizedLabel.includes('macro')) {
+    return `${fitnessPlan.carbsTarget}g carbs`;
+  }
+
+  return 'Coming soon';
 }
 
 const styles = StyleSheet.create({

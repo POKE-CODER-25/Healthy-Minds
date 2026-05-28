@@ -3,7 +3,8 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { getDailyMealLog } from '@/services/dietLogService';
 import { getDailyTrackingRecord } from '@/services/trackingService';
-import { BodyReport, FitnessPath, LevelUpEvaluation, LevelUpState } from '@/types/fitness';
+import { FitnessPath, FitnessPlan, LevelUpEvaluation, LevelUpState } from '@/types/fitness';
+import { isCompletedLocalDate } from '@/utils/dateKeys';
 import { createDefaultLevelUpState, evaluateDailyLevelUp } from '@/utils/levelUpEvaluation';
 
 const levelUpStateRef = (uid: string) => doc(db, 'users', uid, 'levelUp', 'state');
@@ -28,24 +29,44 @@ export async function evaluateAndSaveDailyLevelUp({
   uid,
   dateKey,
   selectedPath,
-  bodyReport,
+  fitnessPlan,
+  timezone,
 }: {
   uid: string;
   dateKey: string;
   selectedPath: FitnessPath;
-  bodyReport: BodyReport;
+  fitnessPlan: FitnessPlan;
+  timezone?: string;
 }) {
+  if (!isCompletedLocalDate(dateKey, timezone)) {
+    const state = await getLevelUpState(uid);
+    return {
+      evaluation: null,
+      nextState: state,
+      skippedReason: 'day-in-progress' as const,
+    };
+  }
+
   const [state, existingEvaluation, mealLog, trackingRecord] = await Promise.all([
     getLevelUpState(uid),
     getLevelUpEvaluation(uid, dateKey),
     getDailyMealLog(uid, dateKey),
     getDailyTrackingRecord(uid, dateKey),
   ]);
+
+  if (existingEvaluation) {
+    return {
+      evaluation: existingEvaluation,
+      nextState: state,
+      skippedReason: 'already-evaluated' as const,
+    };
+  }
+
   const result = evaluateDailyLevelUp({
     uid,
     dateKey,
     selectedPath,
-    bodyReport,
+    fitnessPlan,
     mealLog,
     trackingRecord,
     state,
@@ -67,5 +88,8 @@ export async function evaluateAndSaveDailyLevelUp({
     }),
   ]);
 
-  return result;
+  return {
+    ...result,
+    skippedReason: null,
+  };
 }

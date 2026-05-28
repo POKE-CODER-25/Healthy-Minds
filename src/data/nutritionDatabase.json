@@ -30,6 +30,16 @@
     "fiber": 1.5
   },
   {
+    "id": "idli",
+    "names": ["idli", "idlis"],
+    "serving": "1 idli",
+    "unitGrams": 40,
+    "calories": 58,
+    "protein": 2,
+    "carbs": 12,
+    "fiber": 1
+  },
+  {
     "id": "chutney",
     "names": ["chutney", "coconut chutney"],
     "serving": "2 tbsp",
@@ -41,7 +51,7 @@
   },
   {
     "id": "chicken-biryani",
-    "names": ["chicken biryani", "biryani chicken", "murgh biryani"],
+    "names": ["biryani", "chicken biryani", "biryani chicken", "murgh biryani"],
     "serving": "1 plate",
     "unitGrams": 350,
     "calories": 610,
@@ -110,6 +120,26 @@
     "fiber": 3
   },
   {
+    "id": "curd",
+    "names": ["curd", "dahi", "yogurt", "yoghurt"],
+    "serving": "1 bowl",
+    "unitGrams": 150,
+    "calories": 98,
+    "protein": 5.3,
+    "carbs": 7,
+    "fiber": 0
+  },
+  {
+    "id": "milk",
+    "names": ["milk", "doodh"],
+    "serving": "1 cup",
+    "unitGrams": 240,
+    "calories": 150,
+    "protein": 8,
+    "carbs": 12,
+    "fiber": 0
+  },
+  {
     "id": "oats",
     "names": ["oats", "oatmeal", "porridge"],
     "serving": "1 bowl",
@@ -118,5 +148,25 @@
     "protein": 5,
     "carbs": 27,
     "fiber": 4
+  },
+  {
+    "id": "upma",
+    "names": ["upma", "uppittu"],
+    "serving": "1 bowl",
+    "unitGrams": 180,
+    "calories": 250,
+    "protein": 6,
+    "carbs": 42,
+    "fiber": 4
+  },
+  {
+    "id": "poha",
+    "names": ["poha", "aval", "flattened rice"],
+    "serving": "1 bowl",
+    "unitGrams": 180,
+    "calories": 270,
+    "protein": 6,
+    "carbs": 46,
+    "fiber": 3
   }
 ]

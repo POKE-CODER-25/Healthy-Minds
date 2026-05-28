@@ -5,8 +5,6 @@ import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
 import { TrackingMetric } from '@/types/fitness';
 
 export function TrackingCard({ metric }: { metric: TrackingMetric }) {
-  // Future integration points: Google Fit, Apple Health, device sensors,
-  // and real movement tracking can hydrate these placeholder metrics.
   return (
     <View style={[styles.card, Shadow.soft]}>
       <LinearGradient

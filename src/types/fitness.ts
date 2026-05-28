@@ -17,6 +17,11 @@ export type Exercise = {
   difficulty: ExerciseDifficulty;
   equipment: 'gym' | 'home' | 'bodyweight' | 'cardio';
   pathSuitability: FitnessPath[];
+  beginnerExplanation?: string;
+  breathingCue?: string;
+  safetyWarning?: string;
+  targetMuscle?: string;
+  secondaryMuscles?: string[];
   instructions: string[];
   commonMistakes: string[];
   setsReps: string;
@@ -64,6 +69,31 @@ export type NutritionTotals = {
   protein: number;
   carbs: number;
   fiber: number;
+};
+
+export type PathIntensity = 'safe-deficit' | 'safe-surplus' | 'recomposition' | 'maintenance';
+
+export type FitnessPlan = NutritionTotals & {
+  uid: string;
+  selectedPath: FitnessPath;
+  bmr: number;
+  estimatedTdee: number;
+  dailyCalorieTarget: number;
+  proteinTarget: number;
+  carbsTarget: number;
+  fiberTarget: number;
+  stepGoal: number;
+  pathIntensity: PathIntensity;
+  calculatedFrom: {
+    age: number;
+    gender: string;
+    heightCm: number;
+    weightKg: number;
+    activityLevel: BodyReport['activityLevel'];
+    gymAccess: BodyReport['gymAccess'];
+    gymExperience?: GymExperience;
+  };
+  generatedAtIso: string;
 };
 
 export type FoodLogEntry = NutritionTotals & {
@@ -150,6 +180,13 @@ export type BodyReport = {
   activityLevel: 'beginner' | 'moderate' | 'active';
   timeAvailablePerDay: string;
   timezone?: string;
+  locationCity?: string;
+  locationRegion?: string;
+  locationCountry?: string;
+  locationLatitude?: number;
+  locationLongitude?: number;
+  locationPermissionStatus?: 'granted' | 'denied' | 'undetermined' | 'unavailable';
+  locationUpdatedAtIso?: string;
 };
 
 export type UserProfile = {
@@ -159,6 +196,11 @@ export type UserProfile = {
   selectedPath?: FitnessPath;
   pathLocked?: boolean;
   bodyReport?: BodyReport;
+  timezone?: string;
+  locationCity?: string;
+  locationRegion?: string;
+  locationCountry?: string;
+  locationUpdatedAtIso?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
   streak?: number;

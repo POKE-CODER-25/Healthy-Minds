@@ -6,8 +6,7 @@ import { db } from '@/config/firebase';
 import { getDailyMealLog } from '@/services/dietLogService';
 import { getLevelUpEvaluation } from '@/services/levelUpService';
 import { getDailyTrackingRecord } from '@/services/trackingService';
-import { BodyReport, FitnessPath, NotificationSettings } from '@/types/fitness';
-import { STEP_GOALS } from '@/utils/trackingMetrics';
+import { BodyReport, FitnessPath, FitnessPlan, NotificationSettings } from '@/types/fitness';
 
 const notificationSettingsRef = (uid: string) => doc(db, 'users', uid, 'notificationSettings', 'local');
 const notificationChannelId = 'healthy-minds-local';
@@ -50,11 +49,13 @@ export async function refreshLocalNotificationSchedule({
   uid,
   selectedPath,
   bodyReport,
+  fitnessPlan,
   settings,
 }: {
   uid: string;
   selectedPath: FitnessPath;
   bodyReport: BodyReport;
+  fitnessPlan: FitnessPlan | null;
   settings: NotificationSettings;
 }) {
   await cancelScheduledIds(settings.scheduledNotificationIds);
@@ -118,10 +119,10 @@ export async function refreshLocalNotificationSchedule({
   scheduledNotificationIds.push(workoutId);
 
   if (settings.stepGoalEnabled) {
-    const stepGoal = STEP_GOALS[selectedPath];
+    const stepGoal = fitnessPlan?.stepGoal ?? trackingRecord?.dailyStepGoal ?? 0;
     const currentSteps = trackingRecord?.steps ?? 0;
 
-    if (currentSteps < Math.round(stepGoal * 0.7)) {
+    if (stepGoal > 0 && currentSteps < Math.round(stepGoal * 0.7)) {
       const id = await scheduleDateNotification({
         title: 'Step goal reminder',
         body: `You are at ${currentSteps}/${stepGoal} steps. A walk can still move the day forward.`,

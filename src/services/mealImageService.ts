@@ -16,7 +16,7 @@ export type MealImageAnalysisPlaceholder = {
 export function getMealImageAnalysisPlaceholder(): MealImageAnalysisPlaceholder {
   return {
     status: 'not-run',
-    message: 'AI image calorie detection is not enabled. Future vision API integration will analyze this saved image.',
+    message: 'Image analysis requires AI Vision API. This image is only stored and attached to your manual meal log.',
   };
 }
 

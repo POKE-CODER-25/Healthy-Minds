@@ -10,7 +10,8 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { TrackingCard } from '@/components/TrackingCard';
 import { BASE_TRACKING_METRICS, PATH_THEMES } from '@/constants/fitness';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { FitnessPath, TrackingMetric } from '@/types/fitness';
+import { useAuthSession } from '@/hooks/useAuthSession';
+import { FitnessPath, FitnessPlan, TrackingMetric } from '@/types/fitness';
 
 type DashboardLayoutProps = {
   path: FitnessPath;
@@ -33,8 +34,10 @@ export function DashboardLayout({
   children,
   showChoosePath,
 }: DashboardLayoutProps) {
+  const { fitnessPlan } = useAuthSession();
   const theme = PATH_THEMES[path];
   const showDiscipline = Boolean(disciplineItems?.length);
+  const visibleMetrics = metrics.map((metric) => hydrateMetric(metric, fitnessPlan));
 
   return (
     <AppShell>
@@ -56,35 +59,42 @@ export function DashboardLayout({
         <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
         <View style={styles.heroPills}>
-          <StatPill label="today focus" value="Clean" accent={theme.accent} />
-          <StatPill label="micro win" value="Next" accent={theme.accent} />
+          <StatPill label="today focus" value="Manual" accent={theme.accent} />
+          <StatPill label="calories" value={fitnessPlan ? `${fitnessPlan.dailyCalorieTarget}` : 'Missing'} accent={theme.accent} />
+          <StatPill label="steps" value={fitnessPlan ? `${fitnessPlan.stepGoal}` : 'Missing'} accent={theme.accent} />
         </View>
         {showDiscipline ? (
           <View style={styles.progressWrap}>
             <View style={styles.progressHeader}>
-              <Text style={[styles.progressValue, { color: theme.accent }]}>64%</Text>
+              <Text style={[styles.progressValue, { color: theme.accent }]}>Manual</Text>
               <Text style={styles.progressLabel}>today rhythm</Text>
             </View>
             <View style={styles.progressRail}>
-              <View style={[styles.progressFill, { backgroundColor: theme.accent, width: '64%' }]} />
+              <View style={[styles.progressFill, { backgroundColor: theme.accent, width: '0%' }]} />
             </View>
           </View>
         ) : null}
       </LinearGradient>
 
       <View style={styles.section}>
-        <SectionHeader title="Today summary" hint="Live data placeholders" />
+        <SectionHeader title="Today summary" hint="Manual mode for now" />
         <View style={[styles.summaryCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.summaryTitle, { color: theme.text }]}>Keep the rhythm simple.</Text>
-          <Text style={styles.summaryText}>Hit the next small action, then let the streak take care of momentum.</Text>
+          <Text style={[styles.summaryTitle, { color: theme.text }]}>No automatic summary yet.</Text>
+          <Text style={styles.summaryText}>Use Diet, Tracking, and Level Up to create stored records.</Text>
         </View>
         <SectionHeader title="Tracking" hint="Daily signals" />
         <View style={styles.metricsGrid}>
-          {metrics.map((metric) => (
+          {visibleMetrics.map((metric) => (
             <TrackingCard key={metric.label} metric={metric} />
           ))}
         </View>
       </View>
+
+      <InfoCard
+        title="General fitness estimate disclaimer"
+        subtitle="These are general fitness estimates, not medical advice."
+        accent={theme.accent}
+      />
 
       {disciplineItems ? (
         <InfoCard
@@ -108,11 +118,11 @@ export function DashboardLayout({
               style={styles.scoreGradient}
             >
               <View>
-                <Text style={[styles.score, { color: theme.accent }]}>82</Text>
+                <Text style={[styles.score, { color: theme.accent }]}>Soon</Text>
                 <Text style={styles.scoreLabel}>discipline score</Text>
               </View>
               <View>
-                <Text style={[styles.score, { color: theme.accent }]}>14</Text>
+                <Text style={[styles.score, { color: theme.accent }]}>Manual</Text>
                 <Text style={styles.scoreLabel}>day streak</Text>
               </View>
             </LinearGradient>
@@ -131,6 +141,32 @@ export function DashboardLayout({
       ) : null}
     </AppShell>
   );
+}
+
+function hydrateMetric(metric: TrackingMetric, fitnessPlan: FitnessPlan | null): TrackingMetric {
+  if (!fitnessPlan) {
+    return metric;
+  }
+
+  const label = metric.label.toLowerCase();
+
+  if (label.includes('step')) {
+    return { ...metric, value: String(fitnessPlan.stepGoal), unit: 'goal', helper: 'From your stored fitness plan.' };
+  }
+
+  if (label.includes('calories consumed') || label.includes('calorie target')) {
+    return { ...metric, value: String(fitnessPlan.dailyCalorieTarget), unit: 'kcal', helper: 'From your stored fitness plan.' };
+  }
+
+  if (label.includes('protein')) {
+    return { ...metric, value: String(fitnessPlan.proteinTarget), unit: 'g', helper: 'From your stored fitness plan.' };
+  }
+
+  if (label.includes('calories burned')) {
+    return { ...metric, value: 'Estimate', unit: undefined, helper: 'Step-based estimate in Tracking; not a target.' };
+  }
+
+  return { ...metric, value: metric.value === 'Coming soon' ? metric.value : 'Coming soon', unit: undefined };
 }
 
 const styles = StyleSheet.create({

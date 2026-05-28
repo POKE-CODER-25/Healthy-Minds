@@ -14,27 +14,26 @@ export function BodybuildingDashboard() {
       metrics={[
         {
           label: 'Workout Split',
-          value: 'Push',
+          value: 'Coming soon',
           accent: '#b88900',
           helper: 'Future gym split progression and exercise history.',
         },
         {
           label: 'Protein',
-          value: '168',
+          value: 'Plan',
           unit: 'g',
           accent: '#d6a21b',
-          helper: 'Placeholder for advanced macro adherence.',
+          helper: 'From your stored fitness plan.',
         },
         {
           label: 'Physique Progress',
-          value: 'Week 6',
+          value: 'Coming soon',
           accent: '#8f6d0c',
           helper: 'Future progress photos, measurements, and comparison tools.',
         },
         {
           label: 'Advanced Streak',
-          value: '42',
-          unit: 'days',
+          value: 'Manual',
           accent: '#c69c2f',
           helper: 'High-discipline streak UI for advanced users.',
         },

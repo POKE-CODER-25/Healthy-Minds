@@ -1,8 +1,8 @@
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppShell } from '@/components/AppShell';
 import { AuthForm } from '@/components/AuthForm';
 import { GradientHero } from '@/components/PremiumUI';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -16,33 +16,59 @@ export default function LoginScreen() {
   }
 
   return (
-    <AppShell style={styles.container}>
-      <GradientHero colors={['#ecfdf4', '#ffffff', '#eaf5ff']} style={styles.authHero}>
-        <Text style={styles.heroKicker}>Daily reset</Text>
-        <Text style={styles.heroTitle}>Pick up exactly where your discipline left off.</Text>
-      </GradientHero>
-      <ScreenHeader
-        eyebrow="Welcome back"
-        title="Return to your system."
-        subtitle="Your path, reports, streaks, and discipline state stay attached to your account."
-      />
-      <AuthForm
-        buttonLabel="Login"
-        onSubmit={login}
-        footer={
-          <Pressable onPress={() => router.push('/signup')} style={styles.footer}>
-            <Text style={styles.footerText}>New here? Create an account</Text>
-          </Pressable>
-        }
-      />
-    </AppShell>
+    <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardView}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.container}>
+            <GradientHero colors={['#ecfdf4', '#ffffff', '#eaf5ff']} style={styles.authHero}>
+              <Text style={styles.heroKicker}>Daily reset</Text>
+              <Text style={styles.heroTitle}>Pick up exactly where your discipline left off.</Text>
+            </GradientHero>
+            <ScreenHeader
+              eyebrow="Welcome back"
+              title="Return to your system."
+              subtitle="Your path, reports, streaks, and discipline state stay attached to your account."
+            />
+            <AuthForm
+              buttonLabel="Login"
+              onSubmit={login}
+              footer={
+                <Pressable onPress={() => router.push('/signup')} style={styles.footer}>
+                  <Text style={styles.footerText}>New here? Create an account</Text>
+                </Pressable>
+              }
+            />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#f7fbf8',
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingBottom: Spacing.five,
+  },
   container: {
+    flexGrow: 1,
     justifyContent: 'center',
     gap: Spacing.three,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.five,
   },
   authHero: {
     minHeight: 132,

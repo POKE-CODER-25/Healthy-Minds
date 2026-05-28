@@ -1,14 +1,12 @@
 import {
-  BodyReport,
   DailyMealLog,
   DailyTrackingRecord,
+  FitnessPlan,
   FitnessPath,
   LevelUpEvaluation,
   LevelUpState,
   NutritionTotals,
 } from '@/types/fitness';
-import { calculateDailyDietTargets } from '@/utils/dietTargets';
-import { STEP_GOALS } from '@/utils/trackingMetrics';
 
 export const DEFAULT_CHEAT_DAYS = 3;
 
@@ -41,7 +39,7 @@ export function evaluateDailyLevelUp({
   uid,
   dateKey,
   selectedPath,
-  bodyReport,
+  fitnessPlan,
   mealLog,
   trackingRecord,
   state,
@@ -50,63 +48,42 @@ export function evaluateDailyLevelUp({
   uid: string;
   dateKey: string;
   selectedPath: FitnessPath;
-  bodyReport: BodyReport;
+  fitnessPlan: FitnessPlan;
   mealLog: DailyMealLog | null;
   trackingRecord: DailyTrackingRecord | null;
   state: LevelUpState;
   existingEvaluation: LevelUpEvaluation | null;
 }) {
-  const baseState = existingEvaluation?.dateKey === dateKey
-    ? {
-        currentStreak: existingEvaluation.previousStreak,
-        cheatDaysRemaining: existingEvaluation.previousCheatDays,
-      }
-    : state;
-  const totals = sumMealLog(mealLog);
-  const dietTargets = calculateDailyDietTargets(bodyReport, selectedPath);
-  const calorieRange = calorieRanges[selectedPath];
-  const calorieMin = dietTargets.calories + calorieRange.minOffset;
-  const calorieMax = dietTargets.calories + calorieRange.maxOffset;
-  const stepsTotal = trackingRecord?.steps ?? 0;
-  const stepTarget = STEP_GOALS[selectedPath];
-  const activeMinutesEstimate = trackingRecord?.activeMinutesEstimate ?? 0;
-  const trainingTarget = trainingTargets[selectedPath];
-  const calorieSatisfied = totals.calories >= calorieMin && totals.calories <= calorieMax;
-  const proteinSatisfied = totals.protein >= dietTargets.protein;
-  const stepsSatisfied = stepsTotal >= stepTarget;
-  const trainingSatisfied = trainingTarget === 0 || activeMinutesEstimate >= trainingTarget;
-  const passed = calorieSatisfied && proteinSatisfied && stepsSatisfied && trainingSatisfied;
-  const cheatDayConsumed = !passed && baseState.cheatDaysRemaining > 0;
-  const streakReset = !passed && baseState.cheatDaysRemaining === 0;
-  const resultingStreak = passed ? baseState.currentStreak + 1 : streakReset ? 0 : baseState.currentStreak;
-  const resultingCheatDays = cheatDayConsumed ? baseState.cheatDaysRemaining - 1 : baseState.cheatDaysRemaining;
-
-  const evaluation: LevelUpEvaluation = {
+  const baseState = state;
+  const baseEvaluation = buildBaseEvaluation({
     uid,
     dateKey,
     selectedPath,
-    caloriesTotal: totals.calories,
-    calorieTarget: dietTargets.calories,
-    calorieMin,
-    calorieMax,
-    proteinTotal: totals.protein,
-    proteinTarget: dietTargets.protein,
-    stepsTotal,
-    stepTarget,
-    activeMinutesEstimate,
-    trainingTarget,
-    calorieSatisfied,
-    proteinSatisfied,
-    stepsSatisfied,
-    trainingSatisfied,
-    passed,
-    streakSafe: passed || cheatDayConsumed,
-    atRisk: !passed && baseState.cheatDaysRemaining === 0,
+    fitnessPlan,
+    mealLog,
+    trackingRecord,
+    state: baseState,
+  });
+
+  if (existingEvaluation?.dateKey === dateKey) {
+    return {
+      evaluation: existingEvaluation,
+      nextState: state,
+    };
+  }
+
+  const cheatDayConsumed = !baseEvaluation.passed && baseState.cheatDaysRemaining > 0;
+  const streakReset = !baseEvaluation.passed && baseState.cheatDaysRemaining === 0;
+  const resultingStreak = baseEvaluation.passed ? baseState.currentStreak + 1 : streakReset ? 0 : baseState.currentStreak;
+  const resultingCheatDays = cheatDayConsumed ? baseState.cheatDaysRemaining - 1 : baseState.cheatDaysRemaining;
+
+  const evaluation: LevelUpEvaluation = {
+    ...baseEvaluation,
+    streakSafe: baseEvaluation.passed || cheatDayConsumed,
+    atRisk: !baseEvaluation.passed && baseState.cheatDaysRemaining === 0,
     cheatDayConsumed,
     streakReset,
-    previousStreak: baseState.currentStreak,
     resultingStreak,
-    previousCheatDays: baseState.cheatDaysRemaining,
     resultingCheatDays,
     evaluatedAtIso: new Date().toISOString(),
   };
@@ -120,6 +97,97 @@ export function evaluateDailyLevelUp({
   };
 
   return { evaluation, nextState };
+}
+
+export function previewDailyLevelUp({
+  uid,
+  dateKey,
+  selectedPath,
+  fitnessPlan,
+  mealLog,
+  trackingRecord,
+  state,
+}: {
+  uid: string;
+  dateKey: string;
+  selectedPath: FitnessPath;
+  fitnessPlan: FitnessPlan;
+  mealLog: DailyMealLog | null;
+  trackingRecord: DailyTrackingRecord | null;
+  state: LevelUpState;
+}) {
+  return buildBaseEvaluation({
+    uid,
+    dateKey,
+    selectedPath,
+    fitnessPlan,
+    mealLog,
+    trackingRecord,
+    state,
+  });
+}
+
+function buildBaseEvaluation({
+  uid,
+  dateKey,
+  selectedPath,
+  fitnessPlan,
+  mealLog,
+  trackingRecord,
+  state,
+}: {
+  uid: string;
+  dateKey: string;
+  selectedPath: FitnessPath;
+  fitnessPlan: FitnessPlan;
+  mealLog: DailyMealLog | null;
+  trackingRecord: DailyTrackingRecord | null;
+  state: LevelUpState;
+}): LevelUpEvaluation {
+  const totals = sumMealLog(mealLog);
+  const dietTargets = fitnessPlan;
+  const calorieRange = calorieRanges[selectedPath];
+  const calorieMin = dietTargets.dailyCalorieTarget + calorieRange.minOffset;
+  const calorieMax = dietTargets.dailyCalorieTarget + calorieRange.maxOffset;
+  const stepsTotal = trackingRecord?.steps ?? 0;
+  const stepTarget = fitnessPlan.stepGoal;
+  const activeMinutesEstimate = trackingRecord?.activeMinutesEstimate ?? 0;
+  const trainingTarget = trainingTargets[selectedPath];
+  const calorieSatisfied = totals.calories >= calorieMin && totals.calories <= calorieMax;
+  const proteinSatisfied = totals.protein >= dietTargets.proteinTarget;
+  const stepsSatisfied = stepsTotal >= stepTarget;
+  const trainingSatisfied = trainingTarget === 0 || activeMinutesEstimate >= trainingTarget;
+  const passed = calorieSatisfied && proteinSatisfied && stepsSatisfied && trainingSatisfied;
+
+  return {
+    uid,
+    dateKey,
+    selectedPath,
+    caloriesTotal: totals.calories,
+    calorieTarget: dietTargets.dailyCalorieTarget,
+    calorieMin,
+    calorieMax,
+    proteinTotal: totals.protein,
+    proteinTarget: dietTargets.proteinTarget,
+    stepsTotal,
+    stepTarget,
+    activeMinutesEstimate,
+    trainingTarget,
+    calorieSatisfied,
+    proteinSatisfied,
+    stepsSatisfied,
+    trainingSatisfied,
+    passed,
+    streakSafe: false,
+    atRisk: false,
+    cheatDayConsumed: false,
+    streakReset: false,
+    previousStreak: state.currentStreak,
+    resultingStreak: state.currentStreak,
+    previousCheatDays: state.cheatDaysRemaining,
+    resultingCheatDays: state.cheatDaysRemaining,
+    evaluatedAtIso: new Date().toISOString(),
+  };
 }
 
 function sumMealLog(mealLog: DailyMealLog | null): NutritionTotals {

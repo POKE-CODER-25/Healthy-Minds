@@ -11,23 +11,23 @@ export function BulkingDashboard() {
       metrics={[
         {
           label: 'Meals Completed',
-          value: '4/5',
+          value: 'Coming soon',
           accent: '#f97316',
           helper: 'Future meal plan completion and nutrition reminders.',
         },
         {
           label: 'Calories Consumed',
-          value: '2,840',
+          value: 'Plan',
           unit: 'kcal',
           accent: '#fb923c',
-          helper: 'Food logging and surplus target integration later.',
+          helper: 'From your stored fitness plan.',
         },
         {
           label: 'Protein',
-          value: '124',
+          value: 'Plan',
           unit: 'g',
           accent: '#eab308',
-          helper: 'Placeholder for protein target tracking.',
+          helper: 'From your stored fitness plan.',
         },
         {
           label: 'Workout',

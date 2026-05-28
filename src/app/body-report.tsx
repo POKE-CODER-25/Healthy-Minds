@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppShell } from '@/components/AppShell';
 import { PremiumCard, StatPill } from '@/components/PremiumUI';
@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { SegmentedOptions } from '@/components/SegmentedOptions';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuthSession } from '@/hooks/useAuthSession';
+import { detectLocationAndTimezone, getDeviceTimezone } from '@/services/locationService';
 import { saveBodyReport } from '@/services/profileService';
 import { BodyReport } from '@/types/fitness';
 
@@ -26,17 +27,44 @@ const defaultReport: BodyReport = {
   injuryLimitations: '',
   activityLevel: 'beginner',
   timeAvailablePerDay: '',
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+  timezone: '',
 };
 
 export default function BodyReportFormScreen() {
   const { user, refreshProfile } = useAuthSession();
   const [report, setReport] = useState<BodyReport>(defaultReport);
   const [saving, setSaving] = useState(false);
+  const [detectingLocation, setDetectingLocation] = useState(false);
   const [error, setError] = useState('');
+  const [locationMessage, setLocationMessage] = useState('');
 
   function updateReport(key: keyof BodyReport, value: string) {
     setReport((current) => ({ ...current, [key]: value }));
+  }
+
+  function useDeviceTimezone() {
+    updateReport('timezone', getDeviceTimezone());
+  }
+
+  async function detectLocation() {
+    setDetectingLocation(true);
+    setError('');
+    setLocationMessage('');
+
+    try {
+      const result = await detectLocationAndTimezone();
+      setReport((current) => ({ ...current, ...result }));
+
+      if (result.locationPermissionStatus === 'granted') {
+        setLocationMessage(`Detected ${formatLocation(result.locationCity, result.locationRegion, result.locationCountry) || 'your location'} and timezone ${result.timezone || 'missing'}.`);
+      } else {
+        setLocationMessage('Location permission was not granted. The app saved the device timezone if available; you can enter timezone manually.');
+      }
+    } catch {
+      setLocationMessage('Location could not be detected. Enter timezone manually; the app will still work.');
+    } finally {
+      setDetectingLocation(false);
+    }
   }
 
   async function submit() {
@@ -151,6 +179,26 @@ export default function BodyReportFormScreen() {
             value={report.timezone ?? ''}
             onChangeText={(value) => updateReport('timezone', value)}
           />
+          <Text style={styles.helperText}>Use location to detect city/region and save the device timezone. If permission is denied, enter timezone manually.</Text>
+          <Pressable onPress={detectLocation} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>{detectingLocation ? 'Detecting...' : 'Detect Location And Timezone'}</Text>
+          </Pressable>
+          <Pressable onPress={useDeviceTimezone} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Use Device Timezone</Text>
+          </Pressable>
+          <View style={styles.timezoneChoices}>
+            {['Asia/Kolkata', 'America/New_York', 'America/Los_Angeles', 'Europe/London'].map((timezone) => (
+              <Pressable key={timezone} onPress={() => updateReport('timezone', timezone)} style={styles.timezoneChoice}>
+                <Text style={styles.timezoneChoiceText}>{timezone}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {report.locationCity || report.locationRegion || report.locationCountry ? (
+            <Text style={styles.helperText}>
+              Location: {formatLocation(report.locationCity, report.locationRegion, report.locationCountry)}
+            </Text>
+          ) : null}
+          {locationMessage ? <Text style={styles.helperText}>{locationMessage}</Text> : null}
         </PremiumCard>
       </LinearGradient>
 
@@ -181,6 +229,10 @@ function TextField({
       />
     </View>
   );
+}
+
+function formatLocation(city?: string, region?: string, country?: string) {
+  return [city, region, country].filter(Boolean).join(', ');
 }
 
 const styles = StyleSheet.create({
@@ -244,5 +296,43 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     marginBottom: Spacing.three,
+  },
+  helperText: {
+    color: Colors.light.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+  secondaryButton: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  secondaryButtonText: {
+    color: Colors.light.text,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  timezoneChoices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  timezoneChoice: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    backgroundColor: '#f7fbf8',
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  timezoneChoiceText: {
+    color: Colors.light.text,
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

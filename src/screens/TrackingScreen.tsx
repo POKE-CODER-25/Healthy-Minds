@@ -1,7 +1,6 @@
-import { Pedometer } from 'expo-sensors';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppShell } from '@/components/AppShell';
 import { InfoCard } from '@/components/InfoCard';
@@ -11,27 +10,44 @@ import { PATH_LABELS, PATH_THEMES } from '@/constants/fitness';
 import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { getNotificationSettings, refreshLocalNotificationSchedule } from '@/services/notificationService';
+import { getActiveStepProvider, StepProviderState } from '@/services/stepProviders';
 import { getDailyTrackingRecord, saveDailyTrackingRecord } from '@/services/trackingService';
 import { DailyTrackingRecord } from '@/types/fitness';
-import { calculateTrackingMetrics, STEP_GOALS } from '@/utils/trackingMetrics';
+import { getLocalDateKey } from '@/utils/dateKeys';
+import { calculateTrackingMetrics } from '@/utils/trackingMetrics';
 
-type PedometerState = 'checking' | 'available' | 'unavailable' | 'permission-denied' | 'web-fallback';
+type WeeklyStepDay = {
+  dateKey: string;
+  label: string;
+  steps: number;
+};
 
 export default function TrackingScreen() {
-  const { user, profile, loading } = useAuthSession();
+  const { user, profile, fitnessPlan, loading } = useAuthSession();
   const [record, setRecord] = useState<DailyTrackingRecord | null>(null);
+  const [weeklyRecords, setWeeklyRecords] = useState<DailyTrackingRecord[]>([]);
   const [baselineSteps, setBaselineSteps] = useState(0);
   const [liveSteps, setLiveSteps] = useState(0);
   const [manualSteps, setManualSteps] = useState('');
-  const [sensorState, setSensorState] = useState<PedometerState>(Platform.OS === 'web' ? 'web-fallback' : 'checking');
+  const [sensorState, setSensorState] = useState<StepProviderState>(Platform.OS === 'web' ? 'web-fallback' : 'checking');
   const [saving, setSaving] = useState(false);
-  const dateKey = getDateKey();
+  const manualTestEnabled = __DEV__;
   const selectedPath = profile?.selectedPath;
+  const timezone = profile?.bodyReport?.timezone;
+  const dateKey = getLocalDateKey(0, timezone);
   const theme = selectedPath ? PATH_THEMES[selectedPath] : PATH_THEMES.health;
-  const steps = Platform.OS === 'web' ? parseStepInput(manualSteps || String(record?.steps ?? 0)) : baselineSteps + liveSteps;
+  const sensorSteps = baselineSteps + liveSteps;
+  const steps = getDisplaySteps({
+    manualSteps,
+    manualTestEnabled,
+    platform: Platform.OS,
+    recordSteps: record?.steps ?? 0,
+    sensorState,
+    sensorSteps,
+  });
 
   const currentRecord = useMemo(() => {
-    if (!user || !selectedPath) {
+    if (!user || !selectedPath || !fitnessPlan) {
       return null;
     }
 
@@ -40,10 +56,12 @@ export default function TrackingScreen() {
       dateKey,
       selectedPath,
       steps,
-      bodyReport: profile?.bodyReport,
-      source: Platform.OS === 'web' ? 'manual-web' : sensorState === 'available' ? 'pedometer' : 'unavailable',
+      fitnessPlan,
+      source: manualTestEnabled && manualSteps.trim()
+        ? Platform.OS === 'web' ? 'manual-web' : 'manual-device'
+        : sensorState === 'available' ? 'pedometer' : 'unavailable',
     });
-  }, [dateKey, profile?.bodyReport, selectedPath, sensorState, steps, user]);
+  }, [dateKey, fitnessPlan, manualSteps, manualTestEnabled, selectedPath, sensorState, steps, user]);
 
   useEffect(() => {
     let active = true;
@@ -53,11 +71,17 @@ export default function TrackingScreen() {
         return;
       }
 
-      const savedRecord = await getDailyTrackingRecord(user.uid, dateKey);
+      const weekKeys = Array.from({ length: 7 }, (_, index) => getLocalDateKey(index - 6, timezone));
+      const stepProvider = getActiveStepProvider();
+      const [savedRecord, savedWeeklyRecords] = await Promise.all([
+        getDailyTrackingRecord(user.uid, dateKey),
+        stepProvider.getWeeklySteps({ uid: user.uid, dateKey, dateKeys: weekKeys }),
+      ]);
 
       if (active) {
         setRecord(savedRecord);
-        if (Platform.OS === 'web' && savedRecord) {
+        setWeeklyRecords(savedWeeklyRecords);
+        if (manualTestEnabled && savedRecord) {
           setManualSteps(String(savedRecord.steps));
         }
       }
@@ -68,57 +92,89 @@ export default function TrackingScreen() {
     return () => {
       active = false;
     };
-  }, [dateKey, user]);
+  }, [dateKey, manualTestEnabled, timezone, user]);
 
   useEffect(() => {
-    if (!user || !selectedPath) {
+    if (!user || !selectedPath || !fitnessPlan) {
       return undefined;
     }
-
-    if (Platform.OS === 'web') {
-      return undefined;
-    }
+    const activeUser = user;
+    const activeSelectedPath = selectedPath;
+    const activeFitnessPlan = fitnessPlan;
 
     let active = true;
     let subscription: { remove: () => void } | undefined;
+    const stepProvider = getActiveStepProvider();
 
-    async function subscribeToPedometer() {
+    if (stepProvider.id !== 'expo-pedometer') {
+      stepProvider.isAvailable().then((availability) => {
+        if (active) {
+          setSensorState(availability.state);
+        }
+      }).catch(() => {
+        if (active) {
+          setSensorState('web-fallback');
+        }
+      });
+
+      return () => {
+        active = false;
+      };
+    }
+
+    function stopLiveWatch() {
+      subscription?.remove();
+      subscription = undefined;
+      setLiveSteps(0);
+    }
+
+    async function saveSensorSteps(nextSteps: number) {
+      const nextRecord = calculateTrackingMetrics({
+        uid: activeUser.uid,
+        dateKey,
+        selectedPath: activeSelectedPath,
+        steps: nextSteps,
+        fitnessPlan: activeFitnessPlan,
+        source: 'pedometer',
+      });
+      const savedRecord = await saveDailyTrackingRecord(nextRecord);
+
+      if (active) {
+        setRecord(savedRecord);
+        setWeeklyRecords((current) => upsertRecord(current, savedRecord));
+      }
+    }
+
+    async function startLiveWatch() {
       try {
-        const available = await Pedometer.isAvailableAsync();
+        stopLiveWatch();
+        setSensorState('checking');
+        const availability = await stepProvider.isAvailable();
 
         if (!active) {
           return;
         }
 
-        if (!available) {
-          setSensorState('unavailable');
+        setSensorState(availability.state);
+
+        if (!availability.available) {
           return;
         }
 
-        const permission = await Pedometer.requestPermissionsAsync();
-
-        if (!active) {
-          return;
-        }
-
-        if (!permission.granted) {
-          setSensorState('permission-denied');
-          return;
-        }
-
-        const start = startOfToday();
-        const end = new Date();
-        const todayResult = await Pedometer.getStepCountAsync(start, end).catch(() => null);
-
-        if (!active) {
-          return;
-        }
-
-        setBaselineSteps(todayResult?.steps ?? record?.steps ?? 0);
-        setSensorState('available');
-        subscription = Pedometer.watchStepCount((result) => {
-          setLiveSteps(result.steps);
+        const baseline = await stepProvider.getTodaySteps({
+          dateKey,
+          fallbackSteps: record?.steps ?? 0,
+          timezone,
         });
+
+        if (!active) {
+          return;
+        }
+
+        setBaselineSteps(baseline);
+        setLiveSteps(0);
+        await saveSensorSteps(baseline);
+        subscription = stepProvider.watchLiveSteps(setLiveSteps) ?? undefined;
       } catch {
         if (active) {
           setSensorState('unavailable');
@@ -126,21 +182,32 @@ export default function TrackingScreen() {
       }
     }
 
-    subscribeToPedometer();
+    startLiveWatch();
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        startLiveWatch();
+      } else {
+        stopLiveWatch();
+      }
+    });
 
     return () => {
       active = false;
-      subscription?.remove();
+      stopLiveWatch();
+      appStateSubscription.remove();
     };
-  }, [record?.steps, selectedPath, user]);
+  }, [dateKey, fitnessPlan, record?.steps, selectedPath, timezone, user]);
 
   useEffect(() => {
-    if (!currentRecord || Platform.OS === 'web') {
+  if (!currentRecord || currentRecord.source !== 'pedometer') {
       return;
     }
 
     const timeout = setTimeout(() => {
-      saveDailyTrackingRecord(currentRecord).then(setRecord).catch(() => undefined);
+      saveDailyTrackingRecord(currentRecord).then((savedRecord) => {
+        setRecord(savedRecord);
+        setWeeklyRecords((current) => upsertRecord(current, savedRecord));
+      }).catch(() => undefined);
     }, 900);
 
     return () => clearTimeout(timeout);
@@ -162,7 +229,7 @@ export default function TrackingScreen() {
     return <Redirect href="/path-selection" />;
   }
 
-  if (!profile?.bodyReport) {
+  if (!profile?.bodyReport || !fitnessPlan) {
     return <Redirect href="/body-report" />;
   }
 
@@ -176,12 +243,14 @@ export default function TrackingScreen() {
     try {
       const savedRecord = await saveDailyTrackingRecord(currentRecord);
       setRecord(savedRecord);
+      setWeeklyRecords((current) => upsertRecord(current, savedRecord));
       if (profile?.bodyReport && selectedPath) {
         const notificationSettings = await getNotificationSettings(savedRecord.uid);
         await refreshLocalNotificationSchedule({
           uid: savedRecord.uid,
           selectedPath,
           bodyReport: profile.bodyReport,
+          fitnessPlan,
           settings: notificationSettings,
         });
       }
@@ -190,9 +259,15 @@ export default function TrackingScreen() {
     }
   }
 
-  const goal = STEP_GOALS[selectedPath];
-  const progress = Math.min(100, Math.round((steps / goal) * 100));
+  const goal = fitnessPlan?.stepGoal ?? currentRecord?.dailyStepGoal ?? 0;
+  const progress = goal > 0 ? Math.min(100, Math.round((steps / goal) * 100)) : 0;
   const statusMessage = getSensorStatusMessage(sensorState);
+  const weeklyDays = buildWeeklyDays({ dateKey, timezone, records: weeklyRecords });
+  const weeklyTotal = weeklyDays.reduce((sum, day) => sum + day.steps, 0);
+  const bestDay = weeklyDays.reduce((best, day) => day.steps > best.steps ? day : best, weeklyDays[0]);
+  const averageSteps = Math.round(weeklyTotal / Math.max(weeklyDays.length, 1));
+  const weeklyGoal = goal * 7;
+  const weeklyProgress = weeklyGoal > 0 ? Math.min(100, Math.round((weeklyTotal / weeklyGoal) * 100)) : 0;
 
   return (
     <AppShell>
@@ -203,25 +278,47 @@ export default function TrackingScreen() {
         <Text style={[styles.eyebrow, { color: theme.accent }]}>{PATH_LABELS[selectedPath]} tracking</Text>
         <Text style={[styles.title, { color: theme.text }]}>Step tracking</Text>
         <Text style={styles.subtitle}>
-          Track steps from your phone, estimate calories burned, and build a simple heart-points style score.
+          Track live steps with the device pedometer when supported.
         </Text>
         <View style={styles.heroPills}>
           <StatPill label="today" value={`${steps}`} accent={theme.accent} />
           <StatPill label="goal" value={`${goal}+`} accent={theme.accent} />
+          <StatPill label="BMR" value={`${fitnessPlan?.bmr ?? '...'}`} accent={theme.accent} />
           <StatPill label="progress" value={`${progress}%`} accent={theme.accent} />
         </View>
       </View>
 
       <InfoCard
-        title="Tracking estimate disclaimer"
-        subtitle="Calories burned, active minutes, and heart points are simple fitness estimates and are not medically accurate."
+        title="Pedometer source"
+        subtitle="Steps come from expo-sensors Pedometer on supported mobile devices. Real step tracking requires mobile device support. Manual input is available only in development/testing mode."
         accent={theme.accent}
       />
+      <InfoCard
+        title="General fitness estimate disclaimer"
+        subtitle="These are general fitness estimates, not medical advice."
+        accent={theme.accent}
+      />
+
+      <View style={styles.stepRingCard}>
+        <View style={[styles.stepRing, { borderColor: `${theme.accent}33` }]}>
+          <View style={[styles.stepRingInner, { borderColor: theme.accent }]}>
+            <Text style={[styles.stepValue, { color: theme.accent }]}>{steps}</Text>
+            <Text style={styles.stepLabel}>steps</Text>
+          </View>
+        </View>
+        <View style={styles.stepCopy}>
+          <Text style={styles.stepTitle}>{progress}% of today&apos;s goal</Text>
+          <Text style={styles.stepText}>{goal} step goal for {PATH_LABELS[selectedPath]}.</Text>
+          <View style={styles.progressRail}>
+            <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: theme.accent }]} />
+          </View>
+          <Text style={styles.statusText}>{statusMessage}</Text>
+        </View>
+      </View>
 
       <View style={styles.section}>
         <SectionHeader title="Today" hint={dateKey} />
         <View style={styles.metricGrid}>
-          <MetricTile accent={theme.accent} label="Steps" value={`${steps}`} helper={`${goal}+ daily step goal`} />
           <MetricTile
             accent={theme.accent}
             label="Calories burned"
@@ -232,50 +329,69 @@ export default function TrackingScreen() {
             accent={theme.accent}
             label="Heart points"
             value={`${currentRecord?.heartPoints ?? 0}`}
-            helper="Simple score from steps and active minutes"
+            helper="Estimate from steps, not a medical metric"
           />
           <MetricTile
             accent={theme.accent}
             label="Active minutes"
             value={`${currentRecord?.activeMinutesEstimate ?? 0}`}
-            helper="Placeholder estimate until workout sensors are added"
+            helper="Estimate from steps; workout sensors are coming soon"
           />
         </View>
       </View>
 
       <View style={styles.progressPanel}>
         <View style={styles.progressHeader}>
-          <Text style={[styles.progressValue, { color: theme.accent }]}>{progress}%</Text>
-          <Text style={styles.progressLabel}>of daily goal</Text>
+          <Text style={[styles.progressValue, { color: theme.accent }]}>{weeklyProgress}%</Text>
+          <Text style={styles.progressLabel}>of weekly goal</Text>
         </View>
         <View style={styles.progressRail}>
-          <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: theme.accent }]} />
+          <View style={[styles.progressFill, { width: `${weeklyProgress}%`, backgroundColor: theme.accent }]} />
         </View>
-        <Text style={styles.statusText}>{statusMessage}</Text>
+        <Text style={styles.statusText}>Weekly total {weeklyTotal} / {weeklyGoal} steps.</Text>
       </View>
 
-      {Platform.OS === 'web' ? (
+      <View style={styles.section}>
+        <SectionHeader title="Weekly tracking" hint="Last 7 days" />
+        <View style={[styles.weeklyCard, Shadow.card]}>
+          <View style={styles.weeklyStats}>
+            <MetricTile accent={theme.accent} label="Weekly total" value={`${weeklyTotal}`} helper="Last 7 local days" />
+            <MetricTile accent={theme.accent} label="Average" value={`${averageSteps}`} helper="Average daily steps" />
+            <MetricTile accent={theme.accent} label="Best day" value={bestDay?.label ?? '-'} helper={`${bestDay?.steps ?? 0} steps`} />
+            <MetricTile accent={theme.accent} label="Goal" value={`${goal}`} helper="Path-specific daily goal" />
+          </View>
+          <WeeklyBars accent={theme.accent} days={weeklyDays} goal={goal} />
+        </View>
+      </View>
+
+      {Platform.OS === 'web' || manualTestEnabled ? (
         <View style={styles.section}>
-          <SectionHeader title="Web fallback" hint="Manual test mode" />
+          <SectionHeader title={manualTestEnabled ? 'Development manual input' : 'Web fallback'} hint={manualTestEnabled ? 'Testing only' : 'Mobile APK required'} />
           <View style={[styles.manualCard, Shadow.card]}>
-            <Text style={styles.manualTitle}>Real step tracking works on mobile build/device.</Text>
+            <Text style={styles.manualTitle}>Real step tracking requires mobile device support.</Text>
             <Text style={styles.manualText}>
-              Web cannot read the phone pedometer here, so enter a test step count and save today&apos;s tracking record.
+              {manualTestEnabled
+                ? 'Development/testing mode can save manual steps. Production builds rely on supported mobile pedometer data.'
+                : 'Web cannot read the phone pedometer here.'}
             </Text>
-            <TextInput
-              keyboardType="numeric"
-              onChangeText={setManualSteps}
-              placeholder="Enter test steps"
-              placeholderTextColor="#9aa69f"
-              style={styles.input}
-              value={manualSteps}
-            />
-            <PrimaryButton
-              disabled={saving}
-              label={saving ? 'Saving Tracking...' : 'Save Manual Steps'}
-              onPress={saveManualTracking}
-              accent={theme.accent}
-            />
+            {manualTestEnabled ? (
+              <>
+                <TextInput
+                  keyboardType="numeric"
+                  onChangeText={setManualSteps}
+                  placeholder="Enter test steps"
+                  placeholderTextColor="#9aa69f"
+                  style={styles.input}
+                  value={manualSteps}
+                />
+                <PrimaryButton
+                  disabled={saving}
+                  label={saving ? 'Saving Tracking...' : 'Save Manual Test Steps'}
+                  onPress={saveManualTracking}
+                  accent={theme.accent}
+                />
+              </>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -303,13 +419,105 @@ function MetricTile({
   );
 }
 
-function getSensorStatusMessage(sensorState: PedometerState) {
+function WeeklyBars({ days, goal, accent }: { days: WeeklyStepDay[]; goal: number; accent: string }) {
+  const maxValue = Math.max(goal, ...days.map((day) => day.steps), 1);
+
+  return (
+    <View style={styles.weeklyBars}>
+      {days.map((day) => {
+        const height = Math.max(8, Math.round((day.steps / maxValue) * 120));
+        const metGoal = goal > 0 && day.steps >= goal;
+
+        return (
+          <View key={day.dateKey} style={styles.weeklyBarColumn}>
+            <View style={styles.weeklyBarTrack}>
+              <View style={[styles.weeklyBarFill, { height, backgroundColor: metGoal ? accent : `${accent}88` }]} />
+            </View>
+            <Text style={styles.weeklyBarValue}>{formatSteps(day.steps)}</Text>
+            <Text style={styles.weeklyBarLabel}>{day.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function getDisplaySteps({
+  manualSteps,
+  manualTestEnabled,
+  platform,
+  recordSteps,
+  sensorState,
+  sensorSteps,
+}: {
+  manualSteps: string;
+  manualTestEnabled: boolean;
+  platform: typeof Platform.OS;
+  recordSteps: number;
+  sensorState: StepProviderState;
+  sensorSteps: number;
+}) {
+  if (manualTestEnabled && manualSteps.trim()) {
+    return parseStepInput(manualSteps);
+  }
+
+  if (platform === 'web') {
+    return recordSteps;
+  }
+
   if (sensorState === 'available') {
-    return 'Pedometer is live. Carry your phone to update today&apos;s steps.';
+    return sensorSteps;
+  }
+
+  return recordSteps;
+}
+
+function buildWeeklyDays({
+  dateKey,
+  records,
+  timezone,
+}: {
+  dateKey: string;
+  records: DailyTrackingRecord[];
+  timezone?: string;
+}) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const nextDateKey = getLocalDateKey(index - 6, timezone);
+    const record = records.find((item) => item.dateKey === nextDateKey);
+
+    return {
+      dateKey: nextDateKey,
+      label: nextDateKey === dateKey ? 'Today' : formatDayLabel(nextDateKey),
+      steps: record?.steps ?? 0,
+    };
+  });
+}
+
+function upsertRecord(records: DailyTrackingRecord[], record: DailyTrackingRecord) {
+  const filtered = records.filter((item) => item.dateKey !== record.dateKey);
+  return [...filtered, record].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+}
+
+function formatDayLabel(dateKey: string) {
+  const date = new Date(`${dateKey}T00:00:00`);
+  return date.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function formatSteps(steps: number) {
+  return steps >= 1000 ? `${Math.round(steps / 100) / 10}k` : String(steps);
+}
+
+function getSensorStatusMessage(sensorState: StepProviderState) {
+  if (sensorState === 'available') {
+    return 'Pedometer is live. Carry your phone to update today\'s steps.';
+  }
+
+  if (sensorState === 'manual-test') {
+    return 'Manual test step entry is available for development/testing mode.';
   }
 
   if (sensorState === 'web-fallback') {
-    return 'Real step tracking works on mobile build/device.';
+    return 'Real step tracking requires mobile device support.';
   }
 
   if (sensorState === 'permission-denied') {
@@ -320,22 +528,16 @@ function getSensorStatusMessage(sensorState: PedometerState) {
     return 'Pedometer is unavailable on this device. Use a mobile device with step tracking support.';
   }
 
+  if (sensorState === 'future-placeholder') {
+    return 'Health Connect / Google Fit sync is future-ready but not active yet.';
+  }
+
   return 'Checking pedometer availability.';
 }
 
 function parseStepInput(value: string) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function startOfToday() {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
-function getDateKey() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 const styles = StyleSheet.create({
@@ -458,6 +660,105 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
+  },
+  stepRingCard: {
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    padding: Spacing.four,
+    gap: Spacing.three,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  stepRing: {
+    width: 132,
+    height: 132,
+    borderRadius: 999,
+    borderWidth: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepRingInner: {
+    width: 96,
+    height: 96,
+    borderRadius: 999,
+    borderWidth: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepValue: {
+    fontSize: 22,
+    fontWeight: '900',
+  },
+  stepLabel: {
+    color: Colors.light.muted,
+    fontSize: 11,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+  },
+  stepCopy: {
+    flex: 1,
+    gap: Spacing.two,
+  },
+  stepTitle: {
+    color: Colors.light.text,
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  stepText: {
+    color: Colors.light.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  weeklyCard: {
+    gap: Spacing.three,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    padding: Spacing.three,
+  },
+  weeklyStats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  weeklyBars: {
+    minHeight: 172,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  weeklyBarColumn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  weeklyBarTrack: {
+    height: 124,
+    width: '100%',
+    maxWidth: 34,
+    borderRadius: 999,
+    backgroundColor: '#edf4f0',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  weeklyBarFill: {
+    width: '100%',
+    borderRadius: 999,
+  },
+  weeklyBarValue: {
+    color: Colors.light.text,
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  weeklyBarLabel: {
+    color: Colors.light.muted,
+    fontSize: 10,
+    fontWeight: '800',
   },
   manualCard: {
     gap: Spacing.three,

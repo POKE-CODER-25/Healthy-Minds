@@ -7,6 +7,7 @@ import {
 import { User } from 'firebase/auth';
 
 import { db } from '@/config/firebase';
+import { saveCurrentFitnessPlan } from '@/services/fitnessPlanService';
 import { BodyReport, FitnessPath, UserProfile } from '@/types/fitness';
 
 const userProfileRef = (uid: string) => doc(db, 'users', uid);
@@ -41,6 +42,8 @@ export async function ensureUserProfile(user: User) {
 }
 
 export async function saveSelectedPath(uid: string, selectedPath: FitnessPath) {
+  const existing = await getUserProfile(uid);
+
   await setDoc(userProfileRef(uid), {
     selectedPath,
     pathLocked: selectedPath !== 'health' && selectedPath !== 'defaultFitness',
@@ -48,13 +51,28 @@ export async function saveSelectedPath(uid: string, selectedPath: FitnessPath) {
   }, {
     merge: true,
   });
+
+  if (existing?.bodyReport) {
+    await saveCurrentFitnessPlan({ uid, selectedPath, bodyReport: existing.bodyReport });
+  }
 }
 
 export async function saveBodyReport(uid: string, bodyReport: BodyReport) {
+  const existing = await getUserProfile(uid);
+
   await setDoc(userProfileRef(uid), {
     bodyReport,
+    timezone: bodyReport.timezone ?? '',
+    locationCity: bodyReport.locationCity ?? '',
+    locationRegion: bodyReport.locationRegion ?? '',
+    locationCountry: bodyReport.locationCountry ?? '',
+    locationUpdatedAtIso: bodyReport.locationUpdatedAtIso ?? '',
     updatedAt: serverTimestamp(),
   }, {
     merge: true,
   });
+
+  if (existing?.selectedPath) {
+    await saveCurrentFitnessPlan({ uid, selectedPath: existing.selectedPath, bodyReport });
+  }
 }

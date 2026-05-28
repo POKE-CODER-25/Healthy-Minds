@@ -1,49 +1,36 @@
-import { BodyReport, DailyTrackingRecord, FitnessPath } from '@/types/fitness';
-
-export const STEP_GOALS: Record<FitnessPath, number> = {
-  cutting: 10000,
-  bulking: 7000,
-  bodybuilding: 8000,
-  health: 6000,
-  defaultFitness: 6000,
-};
+import { DailyTrackingRecord, FitnessPath, FitnessPlan } from '@/types/fitness';
 
 export function calculateTrackingMetrics({
   uid,
   dateKey,
   selectedPath,
   steps,
-  bodyReport,
+  fitnessPlan,
   source,
 }: {
   uid: string;
   dateKey: string;
   selectedPath: FitnessPath;
   steps: number;
-  bodyReport?: BodyReport;
+  fitnessPlan: FitnessPlan;
   source: DailyTrackingRecord['source'];
 }): DailyTrackingRecord {
   const safeSteps = Math.max(0, Math.round(steps));
-  const weightKg = bodyReport ? parsePositiveNumber(bodyReport.weight, 70) : 70;
+  const weightKg = fitnessPlan.calculatedFrom.weightKg;
   const activeMinutesEstimate = Math.round(safeSteps / 100);
   const caloriesBurnedEstimate = Math.round(safeSteps * weightKg * 0.0005);
-  const heartPoints = Math.round(safeSteps / 1000 + activeMinutesEstimate * 0.4);
+  const heartPoints = Math.round(safeSteps / 1000 + activeMinutesEstimate * 0.25);
 
   return {
     uid,
     dateKey,
     selectedPath,
     steps: safeSteps,
-    dailyStepGoal: STEP_GOALS[selectedPath],
+    dailyStepGoal: fitnessPlan.stepGoal,
     caloriesBurnedEstimate,
     heartPoints,
     activeMinutesEstimate,
     source,
     updatedAtIso: new Date().toISOString(),
   };
-}
-
-function parsePositiveNumber(value: string, fallback: number) {
-  const parsed = Number.parseFloat(value.replace(/[^\d.]/g, ''));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }

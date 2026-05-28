@@ -17,7 +17,7 @@ import {
 import { NotificationSettings } from '@/types/fitness';
 
 export default function NotificationSettingsScreen() {
-  const { user, profile, loading } = useAuthSession();
+  const { user, profile, fitnessPlan, loading } = useAuthSession();
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [screenLoading, setScreenLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -94,6 +94,7 @@ export default function NotificationSettingsScreen() {
         uid: activeUser.uid,
         selectedPath: activeSelectedPath,
         bodyReport: activeBodyReport,
+        fitnessPlan,
         settings: savedSettings,
       });
       setSettings(scheduledSettings);
@@ -121,6 +122,10 @@ export default function NotificationSettingsScreen() {
       <InfoCard
         title="Smart reminder behavior"
         subtitle="Meal reminders are scheduled only when that meal is not logged at scheduling time. Step and streak reminders use stored Tracking and Level Up records."
+      />
+      <InfoCard
+        title="General fitness estimate disclaimer"
+        subtitle="These are general fitness estimates, not medical advice."
       />
 
       <View style={[styles.formCard, Shadow.card]}>

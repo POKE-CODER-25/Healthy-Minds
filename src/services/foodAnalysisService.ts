@@ -9,6 +9,7 @@ export type ParsedFoodItem = NutritionTotals & {
   quantity: number;
   confidence: number;
   needsQuantityConfirmation: boolean;
+  confirmed: boolean;
 };
 
 export type ParsedMealEstimate = NutritionTotals & {
@@ -33,10 +34,18 @@ const quantityWords: Record<string, number> = {
   three: 3,
   four: 4,
   five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
   half: 0.5,
   ek: 1,
   do: 2,
   teen: 3,
+  char: 4,
+  chaar: 4,
+  panch: 5,
 };
 
 const database = nutritionDatabase as FoodDatabaseItem[];
@@ -57,7 +66,7 @@ export function parseMealText(inputText: string): ParsedMealEstimate {
     items,
     confidence,
     source: 'local-parser',
-    needsConfirmation: confidence < 0.72 || items.some((item) => item.needsQuantityConfirmation),
+    needsConfirmation: true,
     ...totals,
   };
 }
@@ -81,6 +90,7 @@ function parseFoodPart(inputText: string): ParsedFoodItem {
     fiber: roundOne(match.food.fiber * multiplier),
     confidence: roundOne(confidence),
     needsQuantityConfirmation: !quantity.value || confidence < 0.72,
+    confirmed: false,
   };
 }
 

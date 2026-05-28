@@ -11,7 +11,7 @@ import { Colors, Spacing } from '@/constants/theme';
 import { useAuthSession } from '@/hooks/useAuthSession';
 
 export default function ProfileScreen() {
-  const { user, profile } = useAuthSession();
+  const { user, profile, fitnessPlan } = useAuthSession();
   const report = profile?.bodyReport;
 
   return (
@@ -37,6 +37,39 @@ export default function ProfileScreen() {
         </Text>
       </InfoCard>
 
+      <InfoCard
+        title="Location and timezone"
+        subtitle={report?.timezone ? `Timezone: ${report.timezone}` : 'Timezone missing'}
+      >
+        <Text style={styles.muted}>
+          {formatLocation(report?.locationCity, report?.locationRegion, report?.locationCountry) || 'No city or region saved. Location is optional; manual timezone keeps the app working.'}
+        </Text>
+      </InfoCard>
+
+      {fitnessPlan ? (
+        <InfoCard title="Current fitness plan" subtitle="Calculated from your body report and selected path.">
+          <View style={styles.grid}>
+            {[
+              ['BMR', fitnessPlan.bmr],
+              ['Estimated TDEE', fitnessPlan.estimatedTdee],
+              ['Daily calories', fitnessPlan.dailyCalorieTarget],
+              ['Protein', `${fitnessPlan.proteinTarget}g`],
+              ['Carbs', `${fitnessPlan.carbsTarget}g`],
+              ['Fiber', `${fitnessPlan.fiberTarget}g`],
+              ['Step goal', fitnessPlan.stepGoal],
+              ['Path intensity', fitnessPlan.pathIntensity],
+            ].map(([key, value]) => (
+              <View key={key} style={styles.row}>
+                <Text style={styles.key}>{key}</Text>
+                <Text style={styles.value}>{value}</Text>
+              </View>
+            ))}
+          </View>
+        </InfoCard>
+      ) : null}
+
+      <InfoCard title="General fitness estimate disclaimer" subtitle="These are general fitness estimates, not medical advice." />
+
       {report ? (
         <InfoCard title="Body report" subtitle="Baseline fields saved in Firestore.">
           <View style={styles.grid}>
@@ -55,6 +88,10 @@ export default function ProfileScreen() {
       <PrimaryButton label="Back to Dashboard" onPress={() => router.back()} />
     </AppShell>
   );
+}
+
+function formatLocation(city?: string, region?: string, country?: string) {
+  return [city, region, country].filter(Boolean).join(', ');
 }
 
 const styles = StyleSheet.create({

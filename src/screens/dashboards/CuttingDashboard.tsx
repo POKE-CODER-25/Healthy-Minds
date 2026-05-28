@@ -11,30 +11,27 @@ export function CuttingDashboard() {
       metrics={[
         {
           label: 'Steps',
-          value: '9,420',
-          unit: 'today',
+          value: 'Plan',
           accent: '#2f80ed',
-          helper: 'Future Google Fit, Apple Health, and real movement tracking.',
+          helper: 'From your stored fitness plan.',
         },
         {
           label: 'Calories Burned',
-          value: '612',
-          unit: 'kcal',
+          value: 'Estimate',
           accent: '#38bdf8',
-          helper: 'Workout and device sensor calorie estimates later.',
+          helper: 'Step-based estimate in Tracking; not a target.',
         },
         {
           label: 'Water Intake',
-          value: '2.4',
-          unit: 'L',
+          value: 'Coming soon',
           accent: '#06a6d7',
-          helper: 'Hydration target completion and reminders.',
+          helper: 'Hydration target completion is coming soon.',
         },
         {
           label: 'Fasting Timer',
-          value: '13:20',
+          value: 'Coming soon',
           accent: '#60a5fa',
-          helper: 'Placeholder for fasting windows and alerts.',
+          helper: 'Fasting windows and alerts are coming soon.',
         },
       ]}
       disciplineItems={['Workout done', 'Diet followed', 'Water completed', 'Sleep logged']}

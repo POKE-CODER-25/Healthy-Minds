@@ -17,7 +17,12 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ],
+      "package": "com.price_sanji.healthyminds"
     },
     "web": {
       "output": "static",
@@ -39,6 +44,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Healthy Minds to detect your city and timezone for local daily logs, reminders, and streak boundaries."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#ECFDF4",
@@ -55,6 +66,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "7cf126fc-f1cb-414b-b080-b62046e48aca"
+      }
     }
   }
 }

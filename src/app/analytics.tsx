@@ -13,7 +13,7 @@ import { AnalyticsDay, buildTransformationAnalytics, TransformationAnalytics } f
 type ChartMetric = 'calories' | 'protein' | 'steps';
 
 export default function AnalyticsScreen() {
-  const { user, profile, loading } = useAuthSession();
+  const { user, profile, fitnessPlan, loading } = useAuthSession();
   const [analytics, setAnalytics] = useState<TransformationAnalytics | null>(null);
   const [screenLoading, setScreenLoading] = useState(true);
   const selectedPath = profile?.selectedPath;
@@ -23,7 +23,7 @@ export default function AnalyticsScreen() {
     let active = true;
 
     async function loadAnalytics() {
-      if (!user || !profile?.selectedPath || !profile.bodyReport) {
+      if (!user || !profile?.selectedPath || !profile.bodyReport || !fitnessPlan) {
         setScreenLoading(false);
         return;
       }
@@ -31,8 +31,8 @@ export default function AnalyticsScreen() {
       setScreenLoading(true);
       const nextAnalytics = await buildTransformationAnalytics({
         uid: user.uid,
-        selectedPath: profile.selectedPath,
-        bodyReport: profile.bodyReport,
+        fitnessPlan,
+        timezone: profile.bodyReport.timezone,
       });
 
       if (active) {
@@ -46,7 +46,7 @@ export default function AnalyticsScreen() {
     return () => {
       active = false;
     };
-  }, [profile?.bodyReport, profile?.selectedPath, user]);
+  }, [fitnessPlan, profile?.bodyReport, profile?.selectedPath, user]);
 
   if (loading || screenLoading) {
     return (
@@ -64,7 +64,7 @@ export default function AnalyticsScreen() {
     return <Redirect href="/path-selection" />;
   }
 
-  if (!profile?.bodyReport) {
+  if (!profile?.bodyReport || !fitnessPlan) {
     return <Redirect href="/body-report" />;
   }
 
@@ -84,22 +84,29 @@ export default function AnalyticsScreen() {
         </Pressable>
         <Text style={[styles.eyebrow, { color: theme.accent }]}>{PATH_LABELS[selectedPath]} analytics</Text>
         <Text style={[styles.title, { color: theme.text }]}>Transformation analytics</Text>
-        <Text style={styles.subtitle}>Weekly progress from stored meals, tracking, and Level Up evaluations.</Text>
+        <Text style={styles.subtitle}>Weekly calculations from stored meals, tracking, and Level Up evaluations. No impact prediction is shown.</Text>
         <View style={styles.heroPills}>
           <StatPill label="consistency" value={`${analytics.consistencyScore}%`} accent={theme.accent} />
-          <StatPill label="progress" value={`${analytics.transformationProgressScore}%`} accent={theme.accent} />
+          <StatPill label="data days" value={`${analytics.dataCoverageDays}/7`} accent={theme.accent} />
+          <StatPill label="TDEE" value={`${fitnessPlan.estimatedTdee}`} accent={theme.accent} />
         </View>
       </View>
+
+      <InfoCard
+        title="General fitness estimate disclaimer"
+        subtitle="These are general fitness estimates, not medical advice."
+        accent={theme.accent}
+      />
 
       <View style={styles.scoreGrid}>
         <ScoreCard accent={theme.accent} label="Current streak" value={`${analytics.currentStreak}`} />
         <ScoreCard accent={theme.accent} label="Cheat days left" value={`${analytics.cheatDaysRemaining}`} />
         <ScoreCard accent={theme.accent} label="Cheat days used" value={`${analytics.cheatDaysUsedThisWeek}`} />
-        <ScoreCard accent={theme.accent} label="Weight trend est." value={`${analytics.estimatedWeightTrendKg} kg`} />
+        <ScoreCard accent={theme.accent} label="Calorie delta" value={`${analytics.weeklyCalorieDelta}`} />
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Motivational summary" hint="Calculated" />
+        <SectionHeader title="Weekly summary" hint="Calculated from logs" />
         {analytics.summaries.map((summary) => (
           <InfoCard key={summary} title={summary} accent={theme.accent} />
         ))}

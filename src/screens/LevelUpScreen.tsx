@@ -19,18 +19,23 @@ import {
   LevelUpEvaluation,
   LevelUpState,
 } from '@/types/fitness';
-import { createDefaultLevelUpState, evaluateDailyLevelUp } from '@/utils/levelUpEvaluation';
+import { getLocalDateKey } from '@/utils/dateKeys';
+import { createDefaultLevelUpState, previewDailyLevelUp } from '@/utils/levelUpEvaluation';
 
 export default function LevelUpScreen() {
-  const { user, profile, loading, refreshProfile } = useAuthSession();
-  const [mealLog, setMealLog] = useState<DailyMealLog | null>(null);
-  const [trackingRecord, setTrackingRecord] = useState<DailyTrackingRecord | null>(null);
+  const { user, profile, fitnessPlan, loading, refreshProfile } = useAuthSession();
+  const [todayMealLog, setTodayMealLog] = useState<DailyMealLog | null>(null);
+  const [todayTrackingRecord, setTodayTrackingRecord] = useState<DailyTrackingRecord | null>(null);
+  const [yesterdayMealLog, setYesterdayMealLog] = useState<DailyMealLog | null>(null);
+  const [yesterdayTrackingRecord, setYesterdayTrackingRecord] = useState<DailyTrackingRecord | null>(null);
   const [levelState, setLevelState] = useState<LevelUpState | null>(null);
-  const [evaluation, setEvaluation] = useState<LevelUpEvaluation | null>(null);
+  const [yesterdayEvaluation, setYesterdayEvaluation] = useState<LevelUpEvaluation | null>(null);
   const [screenLoading, setScreenLoading] = useState(true);
   const [evaluating, setEvaluating] = useState(false);
-  const dateKey = getDateKey();
   const selectedPath = profile?.selectedPath;
+  const timezone = profile?.bodyReport?.timezone;
+  const todayKey = getLocalDateKey(0, timezone);
+  const yesterdayKey = getLocalDateKey(-1, timezone);
   const theme = selectedPath ? PATH_THEMES[selectedPath] : PATH_THEMES.health;
 
   useEffect(() => {
@@ -43,18 +48,29 @@ export default function LevelUpScreen() {
       }
 
       setScreenLoading(true);
-      const [nextMealLog, nextTrackingRecord, nextState, nextEvaluation] = await Promise.all([
-        getDailyMealLog(user.uid, dateKey),
-        getDailyTrackingRecord(user.uid, dateKey),
+      const [
+        nextTodayMealLog,
+        nextTodayTrackingRecord,
+        nextYesterdayMealLog,
+        nextYesterdayTrackingRecord,
+        nextState,
+        nextYesterdayEvaluation,
+      ] = await Promise.all([
+        getDailyMealLog(user.uid, todayKey),
+        getDailyTrackingRecord(user.uid, todayKey),
+        getDailyMealLog(user.uid, yesterdayKey),
+        getDailyTrackingRecord(user.uid, yesterdayKey),
         getLevelUpState(user.uid),
-        getLevelUpEvaluation(user.uid, dateKey),
+        getLevelUpEvaluation(user.uid, yesterdayKey),
       ]);
 
       if (active) {
-        setMealLog(nextMealLog);
-        setTrackingRecord(nextTrackingRecord);
+        setTodayMealLog(nextTodayMealLog);
+        setTodayTrackingRecord(nextTodayTrackingRecord);
+        setYesterdayMealLog(nextYesterdayMealLog);
+        setYesterdayTrackingRecord(nextYesterdayTrackingRecord);
         setLevelState(nextState);
-        setEvaluation(nextEvaluation);
+        setYesterdayEvaluation(nextYesterdayEvaluation);
         setScreenLoading(false);
       }
     }
@@ -64,7 +80,7 @@ export default function LevelUpScreen() {
     return () => {
       active = false;
     };
-  }, [dateKey, user]);
+  }, [todayKey, user, yesterdayKey]);
 
   if (loading || screenLoading) {
     return (
@@ -82,28 +98,37 @@ export default function LevelUpScreen() {
     return <Redirect href="/path-selection" />;
   }
 
-  if (!profile?.bodyReport) {
+  if (!profile?.bodyReport || !fitnessPlan) {
     return <Redirect href="/body-report" />;
   }
 
   const state = levelState ?? createDefaultLevelUpState(user.uid);
-  const preview = evaluateDailyLevelUp({
+  const todayPreview = previewDailyLevelUp({
     uid: user.uid,
-    dateKey,
+    dateKey: todayKey,
     selectedPath,
-    bodyReport: profile.bodyReport,
-    mealLog,
-    trackingRecord,
+    fitnessPlan,
+    mealLog: todayMealLog,
+    trackingRecord: todayTrackingRecord,
     state,
-    existingEvaluation: evaluation,
-  }).evaluation;
-  const caloriesProgress = getProgress(preview.caloriesTotal, preview.calorieTarget);
-  const proteinProgress = getProgress(preview.proteinTotal, preview.proteinTarget);
-  const stepsProgress = getProgress(preview.stepsTotal, preview.stepTarget);
+  });
+  const yesterdayPreview = previewDailyLevelUp({
+    uid: user.uid,
+    dateKey: yesterdayKey,
+    selectedPath,
+    fitnessPlan,
+    mealLog: yesterdayMealLog,
+    trackingRecord: yesterdayTrackingRecord,
+    state,
+  });
+  const caloriesProgress = getProgress(todayPreview.caloriesTotal, todayPreview.calorieTarget);
+  const proteinProgress = getProgress(todayPreview.proteinTotal, todayPreview.proteinTarget);
+  const stepsProgress = getProgress(todayPreview.stepsTotal, todayPreview.stepTarget);
   const timezoneMissing = !profile.bodyReport.timezone;
+  const currentStatusLabel = 'In progress';
 
-  async function evaluateToday() {
-    if (!user || !profile?.bodyReport || !selectedPath) {
+  async function evaluateYesterday() {
+    if (!user || !profile?.bodyReport || !selectedPath || !fitnessPlan) {
       return;
     }
 
@@ -112,17 +137,21 @@ export default function LevelUpScreen() {
     try {
       const result = await evaluateAndSaveDailyLevelUp({
         uid: user.uid,
-        dateKey,
+        dateKey: yesterdayKey,
         selectedPath,
-        bodyReport: profile.bodyReport,
+        fitnessPlan,
+        timezone,
       });
       setLevelState(result.nextState);
-      setEvaluation(result.evaluation);
+      if (result.evaluation) {
+        setYesterdayEvaluation(result.evaluation);
+      }
       const notificationSettings = await getNotificationSettings(user.uid);
       await refreshLocalNotificationSchedule({
         uid: user.uid,
         selectedPath,
         bodyReport: profile.bodyReport,
+        fitnessPlan,
         settings: notificationSettings,
       });
       await refreshProfile();
@@ -140,79 +169,120 @@ export default function LevelUpScreen() {
         <Text style={[styles.eyebrow, { color: theme.accent }]}>{PATH_LABELS[selectedPath]} level up</Text>
         <Text style={[styles.title, { color: theme.text }]}>Streak control</Text>
         <Text style={styles.subtitle}>
-          Today&apos;s streak is evaluated only from stored Diet logs and Tracking logs.
+          Today is in progress. Streaks are evaluated only after the local day ends at 12:00 AM.
         </Text>
         <View style={styles.heroPills}>
           <StatPill label="streak" value={`${state.currentStreak}`} accent={theme.accent} />
           <StatPill label="cheat days" value={`${state.cheatDaysRemaining}`} accent={theme.accent} />
-          <StatPill label="status" value={preview.streakSafe ? 'Safe' : 'At risk'} accent={theme.accent} />
+          <StatPill label="status" value={currentStatusLabel} accent={theme.accent} />
+          <StatPill label="intensity" value={fitnessPlan.pathIntensity} accent={theme.accent} />
         </View>
       </View>
+      <InfoCard
+        title="General fitness estimate disclaimer"
+        subtitle="These are general fitness estimates, not medical advice."
+        accent={theme.accent}
+      />
 
       <InfoCard
-        title={preview.streakSafe ? 'Today is protected' : 'Today is at risk'}
-        subtitle={getStatusCopy(preview)}
+        title="Today is in progress"
+        subtitle="No cheat day can be consumed before midnight. Use Evaluate yesterday after a day has ended."
         accent={theme.accent}
       />
 
       <View style={styles.section}>
-        <SectionHeader title="Today requirements" hint={dateKey} />
+        <SectionHeader title="Today requirements" hint={`${todayKey} | In progress`} />
         <View style={styles.metricGrid}>
           <ProgressTile
             accent={theme.accent}
             label="Calories"
-            passed={preview.calorieSatisfied}
+            status="In progress"
             progress={caloriesProgress}
-            value={`${round(preview.caloriesTotal)} / ${preview.calorieMin}-${preview.calorieMax}`}
+            value={`${round(todayPreview.caloriesTotal)} / ${todayPreview.calorieMin}-${todayPreview.calorieMax}`}
           />
           <ProgressTile
             accent={theme.accent}
             label="Protein"
-            passed={preview.proteinSatisfied}
+            status="In progress"
             progress={proteinProgress}
-            value={`${round(preview.proteinTotal)}g / ${preview.proteinTarget}g`}
+            value={`${round(todayPreview.proteinTotal)}g / ${todayPreview.proteinTarget}g`}
           />
           <ProgressTile
             accent={theme.accent}
             label="Steps"
-            passed={preview.stepsSatisfied}
+            status="In progress"
             progress={stepsProgress}
-            value={`${preview.stepsTotal} / ${preview.stepTarget}`}
+            value={`${todayPreview.stepsTotal} / ${todayPreview.stepTarget}`}
           />
           <ProgressTile
             accent={theme.accent}
             label={selectedPath === 'bodybuilding' ? 'Training' : 'Training target'}
-            passed={preview.trainingSatisfied}
-            progress={preview.trainingTarget ? getProgress(preview.activeMinutesEstimate, preview.trainingTarget) : 100}
-            value={preview.trainingTarget ? `${preview.activeMinutesEstimate} / ${preview.trainingTarget} min` : 'Not required'}
+            status="In progress"
+            progress={todayPreview.trainingTarget ? getProgress(todayPreview.activeMinutesEstimate, todayPreview.trainingTarget) : 100}
+            value={todayPreview.trainingTarget ? `${todayPreview.activeMinutesEstimate} / ${todayPreview.trainingTarget} min` : 'Not required'}
           />
         </View>
       </View>
 
       <View style={[styles.evaluationCard, Shadow.card]}>
-        <Text style={styles.cardTitle}>Daily evaluation</Text>
+        <Text style={styles.cardTitle}>Yesterday evaluation</Text>
         <Text style={styles.cardText}>
-          Passing all required conditions adds 1 streak point. Failing consumes 1 cheat day if available. With 0 cheat
-          days, a failed day resets the streak.
+          Evaluate {yesterdayKey} after the day has ended. Passing all requirements adds 1 streak point. If yesterday
+          failed, 1 cheat day is consumed only when cheat days are available; otherwise the streak resets.
         </Text>
-        <PrimaryButton
-          disabled={evaluating}
-          label={evaluating ? 'Evaluating...' : 'Evaluate Today'}
-          onPress={evaluateToday}
+        <View style={styles.metricGrid}>
+          <ProgressTile
+            accent={theme.accent}
+            label="Calories"
+            status={getRequirementStatus(yesterdayEvaluation?.calorieSatisfied ?? yesterdayPreview.calorieSatisfied)}
+            progress={getProgress(yesterdayPreview.caloriesTotal, yesterdayPreview.calorieTarget)}
+            value={`${round(yesterdayPreview.caloriesTotal)} / ${yesterdayPreview.calorieMin}-${yesterdayPreview.calorieMax}`}
+          />
+          <ProgressTile
+            accent={theme.accent}
+            label="Protein"
+            status={getRequirementStatus(yesterdayEvaluation?.proteinSatisfied ?? yesterdayPreview.proteinSatisfied)}
+            progress={getProgress(yesterdayPreview.proteinTotal, yesterdayPreview.proteinTarget)}
+            value={`${round(yesterdayPreview.proteinTotal)}g / ${yesterdayPreview.proteinTarget}g`}
+          />
+          <ProgressTile
+            accent={theme.accent}
+            label="Steps"
+            status={getRequirementStatus(yesterdayEvaluation?.stepsSatisfied ?? yesterdayPreview.stepsSatisfied)}
+            progress={getProgress(yesterdayPreview.stepsTotal, yesterdayPreview.stepTarget)}
+            value={`${yesterdayPreview.stepsTotal} / ${yesterdayPreview.stepTarget}`}
+          />
+          <ProgressTile
+            accent={theme.accent}
+            label={selectedPath === 'bodybuilding' ? 'Training' : 'Training target'}
+            status={getRequirementStatus(yesterdayEvaluation?.trainingSatisfied ?? yesterdayPreview.trainingSatisfied)}
+            progress={yesterdayPreview.trainingTarget ? getProgress(yesterdayPreview.activeMinutesEstimate, yesterdayPreview.trainingTarget) : 100}
+            value={yesterdayPreview.trainingTarget ? `${yesterdayPreview.activeMinutesEstimate} / ${yesterdayPreview.trainingTarget} min` : 'Not required'}
+          />
+        </View>
+        <InfoCard
+          title={yesterdayEvaluation ? getStoredTitle(yesterdayEvaluation) : 'Yesterday not evaluated'}
+          subtitle={yesterdayEvaluation ? getStoredStatusCopy(yesterdayEvaluation) : 'Manual testing: run Evaluate yesterday once to store the result.'}
           accent={theme.accent}
         />
-        {evaluation ? (
-          <Text style={styles.lastEval}>Last evaluated: {new Date(evaluation.evaluatedAtIso).toLocaleString()}</Text>
+        <PrimaryButton
+          disabled={evaluating || Boolean(yesterdayEvaluation)}
+          label={evaluating ? 'Evaluating...' : yesterdayEvaluation ? 'Yesterday Already Evaluated' : 'Evaluate Yesterday'}
+          onPress={evaluateYesterday}
+          accent={theme.accent}
+        />
+        {yesterdayEvaluation ? (
+          <Text style={styles.lastEval}>Last evaluated: {new Date(yesterdayEvaluation.evaluatedAtIso).toLocaleString()}</Text>
         ) : null}
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Notification placeholders" hint="Coming soon" />
+        <SectionHeader title="Notifications" hint="Manual mode for now" />
         <InfoCard
           title="Meal reminders"
-          subtitle={`Placeholder schedule: breakfast 8:00, lunch 13:00, snack 17:00, dinner 20:00${
-            profile.bodyReport.timezone ? ` (${profile.bodyReport.timezone})` : ''
-          }.`}
+          subtitle={`Local reminders use the timezone saved in your body report. No location lookup runs in the app.${
+            profile.bodyReport.timezone ? ` Saved timezone: ${profile.bodyReport.timezone}.` : ''
+          }`}
           accent={theme.accent}
         />
         {timezoneMissing ? (
@@ -231,22 +301,22 @@ function ProgressTile({
   label,
   value,
   progress,
-  passed,
+  status,
   accent,
 }: {
   label: string;
   value: string;
   progress: number;
-  passed: boolean;
+  status: 'Met' | 'Open' | 'In progress';
   accent: string;
 }) {
+  const statusColor = status === 'Open' ? Colors.light.danger : accent;
+
   return (
     <View style={styles.progressTile}>
       <View style={styles.tileHeader}>
         <Text style={styles.tileLabel}>{label}</Text>
-        <Text style={[styles.passState, { color: passed ? accent : Colors.light.danger }]}>
-          {passed ? 'Met' : 'Open'}
-        </Text>
+        <Text style={[styles.passState, { color: statusColor }]}>{status}</Text>
       </View>
       <Text style={[styles.tileValue, { color: accent }]}>{value}</Text>
       <View style={styles.progressRail}>
@@ -256,16 +326,32 @@ function ProgressTile({
   );
 }
 
-function getStatusCopy(evaluation: LevelUpEvaluation) {
+function getRequirementStatus(passed: boolean): 'Met' | 'Open' {
+  return passed ? 'Met' : 'Open';
+}
+
+function getStoredTitle(evaluation: LevelUpEvaluation) {
   if (evaluation.passed) {
-    return 'All requirements are met. Evaluating today will add 1 streak point.';
+    return 'Yesterday passed';
   }
 
   if (evaluation.cheatDayConsumed) {
-    return 'One or more requirements are missing, but a cheat day will protect the streak when evaluated.';
+    return 'Yesterday protected by cheat day';
   }
 
-  return 'One or more requirements are missing and no cheat days are available. Evaluating now will reset the streak.';
+  return 'Yesterday failed and streak reset';
+}
+
+function getStoredStatusCopy(evaluation: LevelUpEvaluation) {
+  if (evaluation.passed) {
+    return 'Stored result: all requirements were met and 1 streak point was added.';
+  }
+
+  if (evaluation.cheatDayConsumed) {
+    return 'Stored result: one or more requirements were missing and 1 cheat day protected the streak.';
+  }
+
+  return 'Stored result: one or more requirements were missing with no cheat days available, so the streak reset.';
 }
 
 function getProgress(total: number, target: number) {
@@ -278,10 +364,6 @@ function getProgress(total: number, target: number) {
 
 function round(value: number) {
   return Math.round(value);
-}
-
-function getDateKey() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 const styles = StyleSheet.create({
